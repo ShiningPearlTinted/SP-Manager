@@ -13,7 +13,7 @@ $DisplayToken=([BitConverter]::ToString([Security.Cryptography.SHA256]::Create()
 $script:ResponseOrigin=''
 
 $StartedAt=(Get-Date).ToUniversalTime().ToString('o')
-$AgentVersion='1.4.4'
+$AgentVersion='1.4.5'
 $AgentDir=Split-Path -Parent $MyInvocation.MyCommand.Path
 $PowerShell=Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
 $script:DisplayState=@{line1='WELCOME!';line2='';chars=20;updatedAt=$StartedAt}
@@ -81,6 +81,9 @@ function Close-SPDisplayWindow([string]$reason='request'){
 # so the display closes only after 150 seconds without one (and only after SP-Manager has sent at least one).
 $script:PosSeenAt=$null
 $PosHeartbeatSeconds=150
+# SP-Manager 2026-12 sends its heartbeat every 2 s from a Web Worker (not slowed in minimized windows) and says so;
+# the display then closes after 4 missed beats. Closed for a missed heartbeat = reopened when the heartbeat returns.
+$script:PosHeartbeatLimit=$PosHeartbeatSeconds;$script:ClosedForNoHeartbeat=$false
 # ---- Remote printing (agent 1.3.0) ------------------------------------------------------------
 # The print PC pairs once with SP-Manager, then a background runspace asks the SP-Manager API for
 # print jobs over HTTPS (outbound only) and prints them on the Windows printer driver.
@@ -438,10 +441,14 @@ function Handle($req){
     }
     if($req.method -eq 'GET' -and $req.path -eq '/display-state'){
       Send-Json $s 200 $script:DisplayState
-      if($script:PosSeenAt -and ((Get-Date)-$script:PosSeenAt).TotalSeconds -gt $PosHeartbeatSeconds){$script:PosSeenAt=$null;try{$null=Close-SPDisplayWindow 'no heartbeat from SP-Manager'}catch{}}
+      if($script:PosSeenAt -and ((Get-Date)-$script:PosSeenAt).TotalSeconds -gt $script:PosHeartbeatLimit){$script:PosSeenAt=$null;try{$r=Close-SPDisplayWindow ('no heartbeat from SP-Manager for '+$script:PosHeartbeatLimit+' s');if($r.closed -gt 0){$script:ClosedForNoHeartbeat=$true}}catch{}}
       return
     }
-    if($req.method -eq 'POST' -and $req.path -eq '/display-heartbeat'){if(-not $script:PosSeenAt){Write-SPDisplayLog 'Heartbeat from SP-Manager received.'};$script:PosSeenAt=Get-Date;Send-Json $s 200 @{ok=$true;closeAfterSeconds=$PosHeartbeatSeconds};return}
+    if($req.method -eq 'POST' -and $req.path -eq '/display-heartbeat'){$every=0;try{$every=[double]$b.interval}catch{};$script:PosHeartbeatLimit=if($every -gt 0){[Math]::Max(6,[Math]::Min($PosHeartbeatSeconds,[Math]::Ceiling($every*4)))}else{$PosHeartbeatSeconds}
+      if(-not $script:PosSeenAt){Write-SPDisplayLog ('Heartbeat from SP-Manager received (closes after '+$script:PosHeartbeatLimit+' s without one).')};$script:PosSeenAt=Get-Date
+      Send-Json $s 200 @{ok=$true;closeAfterSeconds=$script:PosHeartbeatLimit}
+      if($script:ClosedForNoHeartbeat){$script:ClosedForNoHeartbeat=$false;try{$null=Open-SPDisplayWindow ([pscustomobject]$script:DisplayState);Write-SPDisplayLog 'Reopened after SP-Manager came back.'}catch{Write-SPDisplayLog ('Reopen failed: '+$_.Exception.Message)}}
+      return}
     if($req.method -eq 'POST' -and $req.path -eq '/display-state'){
       $idle=[string]$b.idleImage;if($idle -ne $script:DisplayIdleImage){$script:DisplayIdleImage=$idle;$script:DisplayIdleVersion++};$script:DisplayState=@{line1=[string]$b.line1;line2=[string]$b.line2;chars=[int]$b.chars;companyName=[string]$b.companyName;logo=[string]$b.logo;items=@($b.items);total=[double]$b.total;currency=[string]$b.currency;customerName=[string]$b.customerName;state=[string]$b.state;paymentMethod=[string]$b.paymentMethod;paymentImage=[string]$b.paymentImage;paymentAmount=[double]$b.paymentAmount;change=[double]$b.change;subtotal=[double]$b.subtotal;discount=[double]$b.discount;tax=[double]$b.tax;deposit=[double]$b.deposit;idleImageVersion=$script:DisplayIdleVersion;updatedAt=(Get-Date).ToUniversalTime().ToString('o')};Send-Json $s 200 @{ok=$true};return
     }
@@ -545,7 +552,7 @@ clock();setInterval(clock,15000);tick();setInterval(tick,400);
       }
       Send-Json $s 200 @{ok=$true;monitors=$items};return
     }
-    if($req.method -eq 'POST' -and $req.path -eq '/display-window/close'){Send-Json $s 200 (Close-SPDisplayWindow 'SP-Manager request');return}
+    if($req.method -eq 'POST' -and $req.path -eq '/display-window/close'){$script:ClosedForNoHeartbeat=$false;Send-Json $s 200 (Close-SPDisplayWindow $(if(([string]$uri.Query).StartsWith('?token=')){'SP-Manager closed'}else{'Close button'}));return}
     if($req.method -eq 'POST' -and $req.path -eq '/display-window'){Send-Json $s 200 (Open-SPDisplayWindow $b);return}
     if($req.method -eq 'POST' -and $req.path -eq '/display'){$chars=[Math]::Max(8,[Math]::Min(80,[int]$b.chars));$line1=([string]$b.line1).PadRight($chars).Substring(0,$chars);$line2=([string]$b.line2).PadRight($chars).Substring(0,$chars);$script:DisplayState=@{line1=$line1;line2=$line2;chars=$chars;companyName=[string]$b.companyName;logo=[string]$b.logo;items=@($b.items);total=[double]$b.total;currency=([string]$b.currency);customerName=[string]$b.customerName;updatedAt=(Get-Date).ToUniversalTime().ToString('o')};$portName=[string]$b.port;if(!$portName){throw 'COM port is required'};$chars=[Math]::Max(8,[Math]::Min(80,[int]$b.chars));$baud=[int]$b.baud;if(!$baud){$baud=9600};$sp=New-Object IO.Ports.SerialPort($portName,$baud,'None',8,'One');$sp.ReadTimeout=5000;$sp.WriteTimeout=5000;$sp.Open();$line1=([string]$b.line1).PadRight($chars).Substring(0,$chars);$line2=([string]$b.line2).PadRight($chars).Substring(0,$chars);$sp.Write([char]12);$sp.Write($line1+$line2);$sp.Close();Send-Json $s 200 @{ok=$true};return}
     if($req.path -like '/remote-print/*'){
