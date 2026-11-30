@@ -13,7 +13,7 @@ $DisplayToken=([BitConverter]::ToString([Security.Cryptography.SHA256]::Create()
 $script:ResponseOrigin=''
 
 $StartedAt=(Get-Date).ToUniversalTime().ToString('o')
-$AgentVersion='1.4.1'
+$AgentVersion='1.4.2'
 $AgentDir=Split-Path -Parent $MyInvocation.MyCommand.Path
 $PowerShell=Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
 $script:DisplayState=@{line1='WELCOME!';line2='';chars=20;updatedAt=$StartedAt}
@@ -58,9 +58,13 @@ function Close-SPDisplayWindow{
   $profile=Join-Path $env:LOCALAPPDATA 'SP-Manager\CustomerDisplayBrowser'
   $owned=@(Get-CimInstance Win32_Process -Filter "Name='msedge.exe' OR Name='chrome.exe'" -ErrorAction SilentlyContinue|Where-Object{$_.CommandLine -and $_.CommandLine.Contains($profile)})
   $n=0;foreach($p in $owned){try{Stop-Process -Id $p.ProcessId -Force -ErrorAction Stop;$n++}catch{}}
-  $script:SPDisplayHandle=[IntPtr]::Zero;$script:SPDisplayOwner=0
+  $script:SPDisplayHandle=[IntPtr]::Zero;$script:SPDisplayOwner=0;$script:PosSeenAt=$null
   @{ok=$true;closed=$n}
 }
+# Last heartbeat from an open SP-Manager window. Browsers slow timers in background windows to about once a minute,
+# so the display closes only after 150 seconds without one (and only after SP-Manager has sent at least one).
+$script:PosSeenAt=$null
+$PosHeartbeatSeconds=150
 # ---- Remote printing (agent 1.3.0) ------------------------------------------------------------
 # The print PC pairs once with SP-Manager, then a background runspace asks the SP-Manager API for
 # print jobs over HTTPS (outbound only) and prints them on the Windows printer driver.
@@ -417,8 +421,11 @@ function Handle($req){
       Send-Json $s 200 @{ok=$true;image=$script:DisplayIdleImage;version=$script:DisplayIdleVersion};return
     }
     if($req.method -eq 'GET' -and $req.path -eq '/display-state'){
-      Send-Json $s 200 $script:DisplayState;return
+      Send-Json $s 200 $script:DisplayState
+      if($script:PosSeenAt -and ((Get-Date)-$script:PosSeenAt).TotalSeconds -gt $PosHeartbeatSeconds){$script:PosSeenAt=$null;try{$null=Close-SPDisplayWindow}catch{}}
+      return
     }
+    if($req.method -eq 'POST' -and $req.path -eq '/display-heartbeat'){$script:PosSeenAt=Get-Date;Send-Json $s 200 @{ok=$true;closeAfterSeconds=$PosHeartbeatSeconds};return}
     if($req.method -eq 'POST' -and $req.path -eq '/display-state'){
       $idle=[string]$b.idleImage;if($idle -ne $script:DisplayIdleImage){$script:DisplayIdleImage=$idle;$script:DisplayIdleVersion++};$script:DisplayState=@{line1=[string]$b.line1;line2=[string]$b.line2;chars=[int]$b.chars;companyName=[string]$b.companyName;logo=[string]$b.logo;items=@($b.items);total=[double]$b.total;currency=[string]$b.currency;customerName=[string]$b.customerName;state=[string]$b.state;paymentMethod=[string]$b.paymentMethod;paymentImage=[string]$b.paymentImage;paymentAmount=[double]$b.paymentAmount;change=[double]$b.change;subtotal=[double]$b.subtotal;discount=[double]$b.discount;tax=[double]$b.tax;deposit=[double]$b.deposit;idleImageVersion=$script:DisplayIdleVersion;updatedAt=(Get-Date).ToUniversalTime().ToString('o')};Send-Json $s 200 @{ok=$true};return
     }

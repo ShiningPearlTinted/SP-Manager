@@ -675,6 +675,10 @@ const[signedIn,setSignedIn]=useState(()=>sessionStorage.getItem("sp_auth")==="1"
  const displayCloseRef=useRef(settings);displayCloseRef.current=settings;
  useEffect(()=>{if(!signedIn)return;const close=()=>{try{const s=displayCloseRef.current||{};if(s.customerDisplay?.secondaryMonitor!==true)return;const token=localStorage.getItem("sp_agent_pairing_token")||"";if(!token||!navigator.sendBeacon)return;const base=String(s.hardware?.agentUrl||"http://127.0.0.1:18765").replace(/\/$/,"");navigator.sendBeacon(base+"/display-window/close?token="+encodeURIComponent(token))}catch{}};
   window.addEventListener("pagehide",close);return()=>window.removeEventListener("pagehide",close)},[signedIn]);
+ // While SP-Manager is open it tells the Local Agent so every 20 s; when that stops (window closed, PC crash, browser
+ // killed) the agent closes the Customer Display itself after 150 s (Local Agent 1.4.2 or newer; older agents ignore it).
+ useEffect(()=>{if(!signedIn)return;const beat=()=>{try{const s=displayCloseRef.current||{};if(s.customerDisplay?.secondaryMonitor!==true||!localStorage.getItem("sp_agent_pairing_token"))return;const base=String(s.hardware?.agentUrl||"http://127.0.0.1:18765").replace(/\/$/,"");fetch(base+"/display-heartbeat",{method:"POST",headers:agentHeaders(),body:"{}"}).catch(()=>{})}catch{}};
+  beat();const id=setInterval(beat,20000);return()=>clearInterval(id)},[signedIn]);
  const[displaySettingsReady,setDisplaySettingsReady]=useState(false);
  const displayAutoOpen=React.useRef(null);
  if(!displayAutoOpen.current)displayAutoOpen.current=createDisplayAutoOpen({getToken:()=>localStorage.getItem("sp_agent_pairing_token")||"",onError:message=>setNotice(message)});
