@@ -7357,3 +7357,5 @@ button.pwa-install-button{display:inline-flex;align-items:center;justify-content
 @media (min-width:701px){
   .ar-pos-shell .ar-topbar > .ar-pos-notification-slot:empty + .ar-menu-btn{margin-left:auto !important}
 }
+.hr-field-note{grid-column:1/-1;margin:-4px 0 0;font-size:12px;color:#64748b;}
+.hr-deduct{display:block;color:#b91c1c;}
