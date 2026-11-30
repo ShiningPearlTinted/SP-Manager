@@ -13,7 +13,7 @@ $DisplayToken=([BitConverter]::ToString([Security.Cryptography.SHA256]::Create()
 $script:ResponseOrigin=''
 
 $StartedAt=(Get-Date).ToUniversalTime().ToString('o')
-$AgentVersion='1.4.3'
+$AgentVersion='1.4.4'
 $AgentDir=Split-Path -Parent $MyInvocation.MyCommand.Path
 $PowerShell=Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
 $script:DisplayState=@{line1='WELCOME!';line2='';chars=20;updatedAt=$StartedAt}
@@ -41,6 +41,9 @@ public static void Send(string p,byte[] b){IntPtr h;if(!OpenPrinter(p,out h,IntP
 '@
 function Read-Request($client){
  $client.ReceiveTimeout=5000;$client.SendTimeout=5000;$stream=$client.GetStream();$stream.ReadTimeout=5000;$stream.WriteTimeout=5000
+ # Browsers open spare connections that send nothing; waiting on one would hold up every other request
+ # (the agent serves one connection at a time), so a connection without data after 1.5 s is dropped.
+ $idle=[Diagnostics.Stopwatch]::StartNew();while(-not $stream.DataAvailable){if($idle.ElapsedMilliseconds -gt 1500){throw 'Idle connection closed'};Start-Sleep -Milliseconds 10}
  $buf=New-Object byte[] 8192;$ms=New-Object IO.MemoryStream;$timer=[Diagnostics.Stopwatch]::StartNew()
  try {
   do {if($timer.ElapsedMilliseconds -gt 10000){throw 'Request deadline exceeded'};$n=$stream.Read($buf,0,$buf.Length);if($n -le 0){throw 'Incomplete request'};$ms.Write($buf,0,$n);$raw=[Text.Encoding]::ASCII.GetString($ms.ToArray());$headerEnd=$raw.IndexOf("`r`n`r`n");if($headerEnd -lt 0 -and $ms.Length -gt 16384){throw 'Header too large'}} while($headerEnd -lt 0)
@@ -557,4 +560,4 @@ clock();setInterval(clock,15000);tick();setInterval(tick,400);
 }
 try{Start-SPRemoteWorker}catch{}
 $listener=New-Object Net.Sockets.TcpListener([Net.IPAddress]::Parse($HostName),$Port);$listener.Start()
-while($true){$client=$listener.AcceptTcpClient();try{$req=Read-Request $client;Handle $req}catch{try{Send-Text $client.GetStream() 500 $_.Exception.Message}catch{}}finally{$client.Close()}}
+while($true){$client=$listener.AcceptTcpClient();try{$req=Read-Request $client;Handle $req}catch{if($_.Exception.Message -ne 'Idle connection closed'){try{Send-Text $client.GetStream() 500 $_.Exception.Message}catch{}}}finally{$client.Close()}}

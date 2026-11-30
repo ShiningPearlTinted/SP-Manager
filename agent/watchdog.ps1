@@ -13,13 +13,19 @@ function Log($Message){
   try { "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') $Message" | Add-Content -LiteralPath $LogFile -Encoding UTF8 } catch {}
 }
 
-function Test-Agent {
+# ok = answered; busy = running but did not answer in time (it serves one request at a time); down = not running.
+function Get-AgentState {
   try {
     $tokenPath=Join-Path $env:LOCALAPPDATA 'SP-Manager\agent-pairing-token.txt';$token=Get-Content -LiteralPath $tokenPath -Raw -ErrorAction Stop
-    $r = Invoke-RestMethod -Uri $StatusUrl -Method Get -TimeoutSec 3 -Headers @{Authorization=('Bearer '+$token.Trim())}
-    return ($r.connected -eq $true -and $r.agentDetected -eq $true -and [version]$r.version -ge [version]'1.2.0')
-  } catch { return $false }
+    $r = Invoke-RestMethod -Uri $StatusUrl -Method Get -TimeoutSec 5 -Headers @{Authorization=('Bearer '+$token.Trim())}
+    if($r.connected -eq $true -and $r.agentDetected -eq $true -and [version]$r.version -ge [version]'1.2.0'){ return 'ok' }
+    return 'down'
+  } catch {
+    if([string]$_.Exception.Status -eq 'Timeout' -or $_.Exception.Message -match 'timed out'){ return 'busy' }
+    return 'down'
+  }
 }
+function Test-Agent { return ((Get-AgentState) -eq 'ok') }
 
 function Stop-StaleAgent {
   try {
@@ -48,9 +54,14 @@ $mutex=New-Object Threading.Mutex($false,'Local\SPManagerLocalAgentWatchdog')
 try {$ownsMutex=$mutex.WaitOne(0)} catch [Threading.AbandonedMutexException] {$ownsMutex=$true}
 if(-not $ownsMutex){$mutex.Dispose();exit}
 Log "Watchdog started. Agent path: $AgentScript"
+$busyChecks=0
 while($true){
-  if(-not (Test-Agent)){
-    Log 'Local Agent is not responding; restarting it.'
+  $state=Get-AgentState
+  if($state -eq 'ok'){ $busyChecks=0 }
+  elseif($state -eq 'busy' -and $busyChecks -lt 2){ $busyChecks++; Log "Local Agent is busy (check $busyChecks of 3); waiting." }
+  else{
+    $busyChecks=0
+    Log "Local Agent is not responding ($state); restarting it."
     Stop-StaleAgent
     Start-Sleep -Milliseconds 500
     Start-Agent
