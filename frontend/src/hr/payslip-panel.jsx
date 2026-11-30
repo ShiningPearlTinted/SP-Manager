@@ -6,11 +6,12 @@ const monthStart=month=>`${month}-01`;
 const monthEnd=month=>new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5,7)),0)).toISOString().slice(0,10);
 const today=()=>new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Kuala_Lumpur'});
 // Allowances set per employee in the salary profile; 0.00 means not eligible, so no line is added.
-const ALLOWANCES=[['meal_allowance','Meal Allowance'],['housing_allowance','Housing Allowance'],['transport_allowance','Transport Allowance']];
-const SALARY_DEDUCTIONS=[['meal_deduction','Meal Deduction'],['housing_deduction','Housing Deduction'],['transport_deduction','Transport Deduction']];
+const ALLOWANCES=[['meal_allowance','MEAL ALLOWANCE'],['housing_allowance','HOUSING ALLOWANCE'],['transport_allowance','TRANSPORT ALLOWANCE']];
+const SALARY_DEDUCTIONS=[['meal_deduction','MEAL DEDUCTION'],['housing_deduction','HOUSING DEDUCTION'],['transport_deduction','TRANSPORT DEDUCTION']];
 const profileLines=(item,list)=>list.filter(([key])=>Number(item?.[key]||0)>0).map(([key,label])=>({label,amount:Number(item[key]).toFixed(2)}));
 const allowanceLines=item=>ALLOWANCES.filter(([key])=>Number(item?.[key]||0)>0).map(([key,label])=>({label,amount:Number(item[key]).toFixed(2)}));
-const cleanLines=lines=>lines.map(line=>({label:String(line.label||'').trim(),amount:String(line.amount||'')}));
+// Payslip item descriptions are always saved in capital letters.
+const cleanLines=lines=>lines.map(line=>({label:String(line.label||'').trim().toUpperCase(),amount:String(line.amount||'')}));
 const htmlEscape=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 
 function PayslipField({label,children}) {return <label className="hr-field"><span>{label}</span>{children}</label>;}
@@ -43,12 +44,21 @@ function PayslipShareDialog({channel,employee,payslipNo,onCancel,onConfirm,busy,
     <div className="hr-form-actions"><button type="button" disabled={busy} onClick={onCancel}>Cancel</button><button type="button" className="primary" disabled={busy||loading||(email?!String(emailValue||'').trim():!pdfReady)} onClick={onConfirm}>{busy?'Preparing…':email?'Send email':'Share PDF with WhatsApp'}</button></div>
   </dialog>;
 }
-function LinesEditor({title,lines,onChange}) {
-  const update=(index,key,value)=>onChange(lines.map((line,i)=>i===index?{...line,[key]:value}:line));
+// Common payslip items to choose from; "Other" lets the user type their own description.
+const EARNING_ITEMS=['SALES INCENTIVE','INCENTIVE','COMMISSION','BONUS','OVERTIME','SPECIAL ALLOWANCE','MEAL ALLOWANCE','HOUSING ALLOWANCE','TRANSPORT ALLOWANCE'];
+const DEDUCTION_ITEMS=['EPF','SOCSO','EIS','PCB (INCOME TAX)','MEAL DEDUCTION','HOUSING DEDUCTION','TRANSPORT DEDUCTION','UNPAID LEAVE','LATENESS'];
+function LinesEditor({title,lines,onChange,items=[]}) {
+  const update=(index,changes)=>onChange(lines.map((line,i)=>i===index?{...line,...changes}:line));
+  const isOther=line=>Boolean(line.other)||(String(line.label||'')!==''&&!items.includes(String(line.label).toUpperCase()));
   return <div className="hr-payslip-lines"><div className="hr-toolbar"><h4>{title}</h4><button type="button" onClick={()=>onChange([...lines,{label:'',amount:''}])}>Add line</button></div>
     {lines.map((line,index)=><div className="hr-payslip-line" key={index}>
-      <input aria-label={`${title} description ${index+1}`} value={line.label} maxLength="100" placeholder="Description (e.g. EPF, overtime)" onChange={event=>update(index,'label',event.target.value)}/>
-      <input aria-label={`${title} amount ${index+1}`} type="number" min="0" step="0.01" value={line.amount} placeholder="0.00" onChange={event=>update(index,'amount',event.target.value)}/>
+      <div className="hr-payslip-item">
+        <select aria-label={`${title} item ${index+1}`} value={isOther(line)?'__other':String(line.label||'').toUpperCase()} onChange={event=>{const value=event.target.value;update(index,value==='__other'?{label:'',other:true}:{label:value,other:false});}}>
+          <option value="">Select item</option>{items.map(item=><option key={item} value={item}>{item}</option>)}<option value="__other">OTHER (type your own)</option>
+        </select>
+        {isOther(line)&&<input aria-label={`${title} description ${index+1}`} value={line.label} maxLength="100" placeholder="Type description" autoFocus={Boolean(line.other)&&!line.label} onChange={event=>update(index,{label:event.target.value.toUpperCase(),other:true})}/>}
+      </div>
+      <input aria-label={`${title} amount ${index+1}`} type="number" min="0" step="0.01" value={line.amount} placeholder="0.00" onChange={event=>update(index,{amount:event.target.value})}/>
       <button type="button" aria-label={`Remove ${title} line ${index+1}`} onClick={()=>onChange(lines.filter((_,i)=>i!==index))}>Remove</button>
     </div>)}
     {!lines.length&&<p className="hr-muted">No {title.toLowerCase()} added.</p>}
@@ -262,8 +272,8 @@ export default function PayslipPanel({api,outlet,outletName,can,company}) {
         <PayslipField label="Fixed allowance for this period (MYR)"><input type="number" min="0" step="0.01" value={fixedAllowance} onChange={event=>setFixedAllowance(event.target.value)} required/></PayslipField>
       </div>
       <div className="hr-advance-repayment"><strong>Salary advance repayments (MYR)</strong>{!employeeId?<p className="hr-muted">Select an employee to view outstanding advances.</p>:!advances.length?<p className="hr-muted">No outstanding advances for this employee.</p>:advances.map(item=>{const key=String(item.id),value=advanceRepayments[key]||'';return <div className="hr-payslip-advance-row" key={key}><label><input type="checkbox" checked={Boolean(value)} disabled={busy} onChange={event=>setAdvanceRepayments(current=>{const next={...current};if(event.target.checked){const limit=advanceLimit(item);if(limit>0)next[key]=String(limit);}else delete next[key];return next;})}/><span>Advance {showDate(item.advance_date)} · outstanding {amount(item.balance)} · {item.reason}</span></label><PayslipField label="Repayment"><input type="number" min="0.01" max={advanceLimit(item)} step="0.01" value={value} disabled={!value||busy} onChange={event=>setAdvanceRepayments(current=>({...current,[key]:event.target.value}))} placeholder="Enter repayment amount"/></PayslipField></div>})}</div>
-      <LinesEditor title="Additional earnings" lines={earnings} onChange={setEarnings}/>
-      <LinesEditor title="Deductions" lines={deductions} onChange={setDeductions}/>
+      <LinesEditor title="Additional earnings" lines={earnings} onChange={setEarnings} items={EARNING_ITEMS}/>
+      <LinesEditor title="Deductions" lines={deductions} onChange={setDeductions} items={DEDUCTION_ITEMS}/>
       <PayslipField label="Notes"><textarea maxLength="1000" rows="2" value={notes} onChange={event=>setNotes(event.target.value)}/></PayslipField>
       <p><strong>Estimated net pay: {amount(net())}</strong></p>
       {net()<0&&<div className="hr-error" role="alert">Total deductions cannot exceed gross pay. Reduce one or more deduction amounts.</div>}
@@ -274,8 +284,8 @@ export default function PayslipPanel({api,outlet,outletName,can,company}) {
       {!rows.length&&<tr><td colSpan="8">No payslips for this month yet.</td></tr>}</tbody></table>}</div>
     {selected&&<section className="panel hr-payslip-paper" aria-label="Payslip preview"><div className="hr-payslip-head"><div className="hr-payslip-title"><span>PAY STATEMENT</span><h2>PAYSLIP</h2><p>{outletName}</p><small>Reference: {selected.payslip_no}</small></div><div className="hr-payslip-actions-panel"><span className="hr-payslip-status">{selected.status}</span><div className="hr-payslip-tools"><button className="hr-no-print" type="button" disabled={busy||!canManage||selected.status!=='ISSUED'} title={selected.status!=='ISSUED'?'Issue this payslip before sharing it':'Email this payslip to the employee'} onClick={()=>sharePayslip('email')}>Email</button><button className="hr-no-print" type="button" disabled={busy||!canManage||selected.status!=='ISSUED'} title={selected.status!=='ISSUED'?'Issue this payslip before sharing it':'Open WhatsApp with a payslip notice'} onClick={()=>sharePayslip('whatsapp')}>WhatsApp</button><button className="hr-no-print" type="button" onClick={printPayslip}>Print payslip</button></div></div></div>
       <div className="hr-payslip-facts"><div><b>Employee</b><span>{selected.full_name_snapshot}</span></div><div><b>Staff code</b><span>{selected.staff_code_snapshot}</span></div><div><b>Department</b><span>{selected.department_snapshot||'—'}</span></div><div><b>Position</b><span>{selected.position_snapshot||'—'}</span></div><div><b>Pay period</b><span>{selected.period_start} – {selected.period_end}</span></div><div><b>Pay date</b><span>{selected.pay_date}</span></div></div>
-      <h3>Earnings</h3><table><tbody><tr><td>Basic pay</td><td>{amount(selected.basic_pay,selected.currency_code)}</td></tr>{Number(selected.fixed_allowance||0)>0&&<tr><td>Fixed allowance</td><td>{amount(selected.fixed_allowance,selected.currency_code)}</td></tr>}{(selected.earnings||[]).map((line,index)=><tr key={index}><td>{line.label}</td><td>{amount(line.amount,selected.currency_code)}</td></tr>)}<tr className="hr-payslip-total"><th>Gross pay</th><th>{amount(selected.gross_pay,selected.currency_code)}</th></tr></tbody></table>
-      <h3>Deductions</h3><table><tbody>{(selected.deductions||[]).map((line,index)=><tr key={index}><td>{line.label}</td><td>{amount(line.amount,selected.currency_code)}</td></tr>)}<tr className="hr-payslip-total"><th>Total deductions</th><th>{amount(selected.total_deductions,selected.currency_code)}</th></tr></tbody></table>
+      <h3>Earnings</h3><table><tbody><tr><td>BASIC SALARY</td><td>{amount(selected.basic_pay,selected.currency_code)}</td></tr>{Number(selected.fixed_allowance||0)>0&&<tr><td>FIXED ALLOWANCE</td><td>{amount(selected.fixed_allowance,selected.currency_code)}</td></tr>}{(selected.earnings||[]).map((line,index)=><tr key={index}><td>{String(line.label||'').toUpperCase()}</td><td>{amount(line.amount,selected.currency_code)}</td></tr>)}<tr className="hr-payslip-total"><th>Gross pay</th><th>{amount(selected.gross_pay,selected.currency_code)}</th></tr></tbody></table>
+      <h3>Deductions</h3><table><tbody>{(selected.deductions||[]).map((line,index)=><tr key={index}><td>{String(line.label||'').toUpperCase()}</td><td>{amount(line.amount,selected.currency_code)}</td></tr>)}<tr className="hr-payslip-total"><th>Total deductions</th><th>{amount(selected.total_deductions,selected.currency_code)}</th></tr></tbody></table>
       <div className="hr-payslip-net"><span>Net pay</span><strong>{amount(selected.net_pay,selected.currency_code)}</strong></div>{selected.notes&&<p><b>Notes:</b> {selected.notes}</p>}{selected.void_reason&&<p><b>Void reason:</b> {selected.void_reason}</p>}
     </section>}
     {actionDialog&&<PayslipActionDialog action={actionDialog} reason={actionReason} onReasonChange={setActionReason} onCancel={()=>{if(!busy){setActionDialog(null);setError('');}}} onConfirm={confirmStatusChange} busy={busy} error={error}/>}
