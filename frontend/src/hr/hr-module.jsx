@@ -47,7 +47,8 @@ export default function HrModule({activeUser,initialOutlet,request,company}) {
   const [page,setPage]=useState(1),[q,setQ]=useState(''),[department,setDepartment]=useState(''),[status,setStatus]=useState('');
   const [loading,setLoading]=useState(true),[error,setError]=useState(''),[notice,setNotice]=useState('');
   const [refresh,setRefresh]=useState(0),[selected,setSelected]=useState(null),[dialog,setDialog]=useState(null),[detailBusy,setDetailBusy]=useState(false);
-  const loadVersion=useRef(0),detailVersion=useRef(0);
+  const [allOutlets,setAllOutlets]=useState(false);
+  const loadVersion=useRef(0),detailVersion=useRef(0),pendingOpen=useRef(null);
   const api=(action,payload={},write=false)=>requestRef.current(action,{...payload,outlet_id:outlet},write);
   const can=key=>permitted(activeUser,key);
   useEffect(()=>{
@@ -57,16 +58,17 @@ export default function HrModule({activeUser,initialOutlet,request,company}) {
       try {
         const [m,o,s,e]=await Promise.all([
           requestRef.current('masters',{outlet_id:outlet}),requestRef.current('options',{outlet_id:outlet}),
-          requestRef.current('summary',{outlet_id:outlet}),requestRef.current('list-employees',{outlet_id:outlet,q,department_id:department,employment_status_id:status,page})
+          requestRef.current('summary',{outlet_id:outlet}),requestRef.current('list-employees',{outlet_id:outlet,q,department_id:department,employment_status_id:status,page,...(allOutlets?{all_outlets:1}:{})})
         ]);
         if(!active||version!==loadVersion.current)return;
         setMasters(m.masters);setCanSettings(m.can_manage_settings);setOptions(o);setSummary(s);setEmployees(e.employees);setTotal(e.total);
         if(String(o.outlet_id)!==outlet)setOutlet(String(o.outlet_id));
+        else if(pendingOpen.current){const id=pendingOpen.current;pendingOpen.current=null;openEmployeeRef.current?.(id);}
       } catch(e) {if(active)setError(e.message);}
       finally {if(active)setLoading(false);}
     },q?250:0);
     return ()=>{active=false;clearTimeout(timer);};
-  },[outlet,q,department,status,page,refresh]);
+  },[outlet,q,department,status,page,refresh,allOutlets]);
   const openEmployee=async id=>{
     const version=++detailVersion.current;setDetailBusy(true);setError('');
     try {
@@ -75,6 +77,9 @@ export default function HrModule({activeUser,initialOutlet,request,company}) {
     } catch(e) {if(version===detailVersion.current)setError(e.message);}
     finally {if(version===detailVersion.current)setDetailBusy(false);}
   };
+  const openEmployeeRef=useRef(null);openEmployeeRef.current=openEmployee;
+  // In "All outlets" view, an employee of another outlet is opened in that outlet so View / Edit / Salary work as usual.
+  const viewEmployee=row=>{if(String(row.primary_outlet_id)!==String(outlet)&&row.primary_outlet_id){pendingOpen.current=row.id;setOutlet(String(row.primary_outlet_id));}else openEmployee(row.id);};
   const complete=message=>{setDialog(null);setSelected(null);setNotice(message);setRefresh(value=>value+1);};
   const masterName=(kind,id)=>masters[kind]?.find(item=>String(item.id)===String(id))?.name||'—';
   const activeItems=(kind,current)=>masters[kind].filter(item=>String(item.active)==='1'||String(item.id)===String(current));
@@ -91,8 +96,8 @@ export default function HrModule({activeUser,initialOutlet,request,company}) {
     {loading?<p role="status">Loading HR records…</p>:!error&&<>
       {tab==='HR Dashboard'&&<><div className="hr-stats"><div className="panel"><span>Total Employees</span><strong>{totals.all}</strong></div><div className="panel"><span>Active Employees</span><strong>{totals.active}</strong></div><div className="panel"><span>Contracts Expiring in 30 Days</span><strong>{summary.contract_expiry.length}</strong></div></div><div className="hr-grid"><div className="panel"><h3>Employment Status</h3>{summary.statuses.length?summary.statuses.map(row=><p key={row.name} className="hr-summary-row"><span>{row.name}</span><b>{row.total}</b></p>):<p>No employees in this outlet.</p>}</div><div className="panel"><h3>Contract Expiry</h3>{summary.contract_expiry.length?summary.contract_expiry.map(row=><p key={row.id} className="hr-summary-row"><span>{row.staff_code} · {row.full_name}</span><time>{showDate(row.contract_end)}</time></p>):<p>No contracts expiring within 30 days.</p>}</div></div></>}
       {tab==='Employees'&&<>
-        <div className="hr-toolbar"><Field label="Search"><input type="search" value={q} onChange={event=>{setQ(event.target.value);setPage(1);}} placeholder="Name or staff code"/></Field><Select label="Department" value={department} onChange={value=>{setDepartment(value);setPage(1);}} items={masters.departments} empty="All departments"/><Select label="Status" value={status} onChange={value=>{setStatus(value);setPage(1);}} items={masters.employment_statuses} empty="All statuses"/>{can('manageHrEmployees')&&<button type="button" className="primary" onClick={()=>setDialog({kind:'employee',data:blankEmployee()})}>Add Employee</button>}</div>
-        <div className="panel hr-table-wrap"><table><thead><tr><th>Staff Code</th><th>Name</th><th>Department</th><th>Position</th><th>Status</th><th>Join Date</th><th>Action</th></tr></thead><tbody>{employees.map(row=><tr key={row.id}><td>{row.staff_code}</td><td>{row.full_name}</td><td>{row.department_name||'—'}</td><td>{row.position_name||'—'}</td><td><span className={'hr-badge '+(Number(row.is_active_employment)?'active':'')}>{row.employment_status_name}</span></td><td>{showDate(row.join_date)}</td><td><button type="button" disabled={detailBusy} onClick={()=>openEmployee(row.id)}>View</button></td></tr>)}{!employees.length&&<tr><td colSpan="7">No employees found.</td></tr>}</tbody></table></div>
+        <div className="hr-toolbar">{options.can_view_all&&<Field label="Show"><select value={allOutlets?'all':'one'} onChange={event=>{setAllOutlets(event.target.value==='all');setPage(1);}}><option value="one">This outlet only</option><option value="all">All outlets</option></select></Field>}<Field label="Search"><input type="search" value={q} onChange={event=>{setQ(event.target.value);setPage(1);}} placeholder="Name or staff code"/></Field><Select label="Department" value={department} onChange={value=>{setDepartment(value);setPage(1);}} items={masters.departments} empty="All departments"/><Select label="Status" value={status} onChange={value=>{setStatus(value);setPage(1);}} items={masters.employment_statuses} empty="All statuses"/>{can('manageHrEmployees')&&<button type="button" className="primary" onClick={()=>setDialog({kind:'employee',data:blankEmployee()})}>Add Employee</button>}</div>
+        <div className="panel hr-table-wrap"><table><thead><tr><th>Staff Code</th><th>Name</th><th>Outlet</th><th>Department</th><th>Position</th><th>Status</th><th>Join Date</th><th>Action</th></tr></thead><tbody>{employees.map(row=><tr key={row.id}><td>{row.staff_code}</td><td>{row.full_name}</td><td>{row.outlet_code||'—'}</td><td>{row.department_name||'—'}</td><td>{row.position_name||'—'}</td><td><span className={'hr-badge '+(Number(row.is_active_employment)?'active':'')}>{row.employment_status_name}</span></td><td>{showDate(row.join_date)}</td><td><button type="button" disabled={detailBusy} onClick={()=>viewEmployee(row)}>View</button></td></tr>)}{!employees.length&&<tr><td colSpan="8">No employees found.</td></tr>}</tbody></table></div>
         <div className="hr-pagination"><span>{total} employees · Page {page} of {Math.max(1,Math.ceil(total/25))}</span><button disabled={page===1} onClick={()=>setPage(value=>value-1)}>Previous</button><button disabled={page*25>=total} onClick={()=>setPage(value=>value+1)}>Next</button></div>
         {detailBusy&&<p role="status">Loading employee…</p>}
         {selected&&<div className="panel hr-detail"><div className="hr-toolbar"><h3>{selected.full_name}</h3>{can('manageHrEmployees')&&<button onClick={()=>setDialog({kind:'employee',data:selected})}>Edit</button>}{can('transferHrEmployees')&&<><button onClick={()=>setDialog({kind:'transfer',data:selected})}>Transfer</button><button onClick={()=>setDialog({kind:'temporary',data:selected})}>Temporary Assignment</button></>}{can('manageHrSalary')&&<><button onClick={()=>setDialog({kind:'salary',data:selected})}>Revise Salary</button><button className="primary" onClick={()=>setDialog({kind:'advance',data:selected})}>Record Salary Advance</button></>}<button onClick={()=>setSelected(null)}>Close Profile</button></div>
