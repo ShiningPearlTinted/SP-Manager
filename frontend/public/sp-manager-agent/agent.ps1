@@ -13,7 +13,7 @@ $DisplayToken=([BitConverter]::ToString([Security.Cryptography.SHA256]::Create()
 $script:ResponseOrigin=''
 
 $StartedAt=(Get-Date).ToUniversalTime().ToString('o')
-$AgentVersion='1.4.2'
+$AgentVersion='1.4.3'
 $AgentDir=Split-Path -Parent $MyInvocation.MyCommand.Path
 $PowerShell=Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
 $script:DisplayState=@{line1='WELCOME!';line2='';chars=20;updatedAt=$StartedAt}
@@ -54,12 +54,25 @@ function Read-Request($client){
 . (Join-Path $AgentDir 'autostart.ps1')
 . (Join-Path $AgentDir 'display-window.ps1')
 # Closes only the Customer Display window (the browser started with its own SP-Manager profile), never other browser windows.
-function Close-SPDisplayWindow{
-  $profile=Join-Path $env:LOCALAPPDATA 'SP-Manager\CustomerDisplayBrowser'
-  $owned=@(Get-CimInstance Win32_Process -Filter "Name='msedge.exe' OR Name='chrome.exe'" -ErrorAction SilentlyContinue|Where-Object{$_.CommandLine -and $_.CommandLine.Contains($profile)})
-  $n=0;foreach($p in $owned){try{Stop-Process -Id $p.ProcessId -Force -ErrorAction Stop;$n++}catch{}}
+function Write-SPDisplayLog([string]$m){try{$f=Join-Path (Join-Path $env:LOCALAPPDATA 'SP-Manager') 'display.log';if((Test-Path -LiteralPath $f) -and (Get-Item -LiteralPath $f).Length -gt 262144){Remove-Item -LiteralPath $f -Force};Add-Content -LiteralPath $f -Value ((Get-Date).ToString('yyyy-MM-dd HH:mm:ss')+' '+$m) -Encoding UTF8}catch{}}
+function Close-SPDisplayWindow([string]$reason='request'){
+  $timer=[Diagnostics.Stopwatch]::StartNew();$n=0;$how=@()
+  try{
+    # 1) The window this agent opened: ask it to close (WM_CLOSE), as if its X was clicked. Instant, no WMI.
+    if(-not ('SPDisplayClose' -as [type])){Add-Type -TypeDefinition 'using System;using System.Runtime.InteropServices;public static class SPDisplayClose{[DllImport("user32.dll")]public static extern bool IsWindow(IntPtr h);[DllImport("user32.dll")]public static extern bool PostMessage(IntPtr h,uint m,IntPtr w,IntPtr l);}'}
+    $h=$script:SPDisplayHandle
+    if($h -and $h -ne [IntPtr]::Zero -and [SPDisplayClose]::IsWindow($h)){if([SPDisplayClose]::PostMessage($h,0x0010,[IntPtr]::Zero,[IntPtr]::Zero)){$n++;$how+='window'}}
+    # 2) Otherwise (agent restarted since it opened the display): the browser started with the display's own profile.
+    if($n -eq 0){
+      $profile=Join-Path $env:LOCALAPPDATA 'SP-Manager\CustomerDisplayBrowser'
+      $owned=@(Get-CimInstance Win32_Process -Filter "Name='msedge.exe' OR Name='chrome.exe'" -OperationTimeoutSec 5 -ErrorAction Stop|Where-Object{$_.CommandLine -and $_.CommandLine.Contains($profile)})
+      foreach($p in $owned){try{Stop-Process -Id $p.ProcessId -Force -ErrorAction Stop;$n++}catch{}}
+      $how+=('process:'+$owned.Count)
+    }
+  }catch{$how+=('error: '+$_.Exception.Message)}
   $script:SPDisplayHandle=[IntPtr]::Zero;$script:SPDisplayOwner=0;$script:PosSeenAt=$null
-  @{ok=$true;closed=$n}
+  Write-SPDisplayLog ('Close ('+$reason+'): closed='+$n+' via '+($how -join ', ')+' in '+$timer.ElapsedMilliseconds+' ms')
+  @{ok=$true;closed=$n;via=($how -join ', ');ms=$timer.ElapsedMilliseconds}
 }
 # Last heartbeat from an open SP-Manager window. Browsers slow timers in background windows to about once a minute,
 # so the display closes only after 150 seconds without one (and only after SP-Manager has sent at least one).
@@ -422,10 +435,10 @@ function Handle($req){
     }
     if($req.method -eq 'GET' -and $req.path -eq '/display-state'){
       Send-Json $s 200 $script:DisplayState
-      if($script:PosSeenAt -and ((Get-Date)-$script:PosSeenAt).TotalSeconds -gt $PosHeartbeatSeconds){$script:PosSeenAt=$null;try{$null=Close-SPDisplayWindow}catch{}}
+      if($script:PosSeenAt -and ((Get-Date)-$script:PosSeenAt).TotalSeconds -gt $PosHeartbeatSeconds){$script:PosSeenAt=$null;try{$null=Close-SPDisplayWindow 'no heartbeat from SP-Manager'}catch{}}
       return
     }
-    if($req.method -eq 'POST' -and $req.path -eq '/display-heartbeat'){$script:PosSeenAt=Get-Date;Send-Json $s 200 @{ok=$true;closeAfterSeconds=$PosHeartbeatSeconds};return}
+    if($req.method -eq 'POST' -and $req.path -eq '/display-heartbeat'){if(-not $script:PosSeenAt){Write-SPDisplayLog 'Heartbeat from SP-Manager received.'};$script:PosSeenAt=Get-Date;Send-Json $s 200 @{ok=$true;closeAfterSeconds=$PosHeartbeatSeconds};return}
     if($req.method -eq 'POST' -and $req.path -eq '/display-state'){
       $idle=[string]$b.idleImage;if($idle -ne $script:DisplayIdleImage){$script:DisplayIdleImage=$idle;$script:DisplayIdleVersion++};$script:DisplayState=@{line1=[string]$b.line1;line2=[string]$b.line2;chars=[int]$b.chars;companyName=[string]$b.companyName;logo=[string]$b.logo;items=@($b.items);total=[double]$b.total;currency=[string]$b.currency;customerName=[string]$b.customerName;state=[string]$b.state;paymentMethod=[string]$b.paymentMethod;paymentImage=[string]$b.paymentImage;paymentAmount=[double]$b.paymentAmount;change=[double]$b.change;subtotal=[double]$b.subtotal;discount=[double]$b.discount;tax=[double]$b.tax;deposit=[double]$b.deposit;idleImageVersion=$script:DisplayIdleVersion;updatedAt=(Get-Date).ToUniversalTime().ToString('o')};Send-Json $s 200 @{ok=$true};return
     }
@@ -529,7 +542,7 @@ clock();setInterval(clock,15000);tick();setInterval(tick,400);
       }
       Send-Json $s 200 @{ok=$true;monitors=$items};return
     }
-    if($req.method -eq 'POST' -and $req.path -eq '/display-window/close'){Send-Json $s 200 (Close-SPDisplayWindow);return}
+    if($req.method -eq 'POST' -and $req.path -eq '/display-window/close'){Send-Json $s 200 (Close-SPDisplayWindow 'SP-Manager request');return}
     if($req.method -eq 'POST' -and $req.path -eq '/display-window'){Send-Json $s 200 (Open-SPDisplayWindow $b);return}
     if($req.method -eq 'POST' -and $req.path -eq '/display'){$chars=[Math]::Max(8,[Math]::Min(80,[int]$b.chars));$line1=([string]$b.line1).PadRight($chars).Substring(0,$chars);$line2=([string]$b.line2).PadRight($chars).Substring(0,$chars);$script:DisplayState=@{line1=$line1;line2=$line2;chars=$chars;companyName=[string]$b.companyName;logo=[string]$b.logo;items=@($b.items);total=[double]$b.total;currency=([string]$b.currency);customerName=[string]$b.customerName;updatedAt=(Get-Date).ToUniversalTime().ToString('o')};$portName=[string]$b.port;if(!$portName){throw 'COM port is required'};$chars=[Math]::Max(8,[Math]::Min(80,[int]$b.chars));$baud=[int]$b.baud;if(!$baud){$baud=9600};$sp=New-Object IO.Ports.SerialPort($portName,$baud,'None',8,'One');$sp.ReadTimeout=5000;$sp.WriteTimeout=5000;$sp.Open();$line1=([string]$b.line1).PadRight($chars).Substring(0,$chars);$line2=([string]$b.line2).PadRight($chars).Substring(0,$chars);$sp.Write([char]12);$sp.Write($line1+$line2);$sp.Close();Send-Json $s 200 @{ok=$true};return}
     if($req.path -like '/remote-print/*'){
