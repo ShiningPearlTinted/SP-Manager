@@ -7353,3 +7353,7 @@ button.pwa-install-button{display:inline-flex;align-items:center;justify-content
 .hw-rpc-account b{font-weight:600}
 .hw-rpc-account input{flex:1 1 220px;min-width:0}
 .hw-rpc-account .settings-help{flex-basis:100%;margin:0}
+/* POS: with no notification bell (e.g. Cashier), the menu button still sits at the right end. */
+@media (min-width:701px){
+  .ar-pos-shell .ar-topbar > .ar-pos-notification-slot:empty + .ar-menu-btn{margin-left:auto !important}
+}
