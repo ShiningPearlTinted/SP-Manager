@@ -13,7 +13,7 @@ $DisplayToken=([BitConverter]::ToString([Security.Cryptography.SHA256]::Create()
 $script:ResponseOrigin=''
 
 $StartedAt=(Get-Date).ToUniversalTime().ToString('o')
-$AgentVersion='1.4.0'
+$AgentVersion='1.4.1'
 $AgentDir=Split-Path -Parent $MyInvocation.MyCommand.Path
 $PowerShell=Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
 $script:DisplayState=@{line1='WELCOME!';line2='';chars=20;updatedAt=$StartedAt}
@@ -53,6 +53,14 @@ function Read-Request($client){
 }
 . (Join-Path $AgentDir 'autostart.ps1')
 . (Join-Path $AgentDir 'display-window.ps1')
+# Closes only the Customer Display window (the browser started with its own SP-Manager profile), never other browser windows.
+function Close-SPDisplayWindow{
+  $profile=Join-Path $env:LOCALAPPDATA 'SP-Manager\CustomerDisplayBrowser'
+  $owned=@(Get-CimInstance Win32_Process -Filter "Name='msedge.exe' OR Name='chrome.exe'" -ErrorAction SilentlyContinue|Where-Object{$_.CommandLine -and $_.CommandLine.Contains($profile)})
+  $n=0;foreach($p in $owned){try{Stop-Process -Id $p.ProcessId -Force -ErrorAction Stop;$n++}catch{}}
+  $script:SPDisplayHandle=[IntPtr]::Zero;$script:SPDisplayOwner=0
+  @{ok=$true;closed=$n}
+}
 # ---- Remote printing (agent 1.3.0) ------------------------------------------------------------
 # The print PC pairs once with SP-Manager, then a background runspace asks the SP-Manager API for
 # print jobs over HTTPS (outbound only) and prints them on the Windows printer driver.
@@ -310,6 +318,7 @@ function Handle($req){
     $origin=[string]$req.headers['origin'];if($origin -and $origin -ne "http://127.0.0.1:$Port" -and $AllowedOrigins -notcontains $origin){Send-Json $s 403 @{ok=$false;error='Origin denied'};return};if($origin){$script:ResponseOrigin=$origin}
     $uri=[Uri]("http://127.0.0.1:$Port"+$req.path);$displayRead=$req.method -eq 'GET' -and $uri.AbsolutePath -in @('/customer-display','/display-state','/display-image')
     $displayAuthorized=$displayRead -and $uri.Query -eq ('?key='+$DisplayToken)
+    if(-not $displayAuthorized -and $req.method -eq 'POST' -and $uri.AbsolutePath -eq '/display-window/close' -and $uri.Query.StartsWith('?token=')){$sent=[Uri]::UnescapeDataString($uri.Query.Substring(7));if($AgentToken -and $sent -ceq $AgentToken){$displayAuthorized=$true}}
     if($req.method -ne 'OPTIONS' -and -not $displayAuthorized){$received=[string]$req.headers['authorization'];$expected='Bearer '+$AgentToken;$different=$received.Length -bxor $expected.Length;for($i=0;$i -lt $expected.Length;$i++){$char=if($i -lt $received.Length){[int][char]$received[$i]}else{0};$different=$different -bor ($char -bxor [int][char]$expected[$i])};if($different -ne 0){Send-Json $s 401 @{ok=$false;error='Pair this computer using the local agent token'};return}}
     $req.path=$uri.AbsolutePath
     if($req.method -eq 'OPTIONS'){Send-Json $s 204 @{};return}
@@ -513,6 +522,7 @@ clock();setInterval(clock,15000);tick();setInterval(tick,400);
       }
       Send-Json $s 200 @{ok=$true;monitors=$items};return
     }
+    if($req.method -eq 'POST' -and $req.path -eq '/display-window/close'){Send-Json $s 200 (Close-SPDisplayWindow);return}
     if($req.method -eq 'POST' -and $req.path -eq '/display-window'){Send-Json $s 200 (Open-SPDisplayWindow $b);return}
     if($req.method -eq 'POST' -and $req.path -eq '/display'){$chars=[Math]::Max(8,[Math]::Min(80,[int]$b.chars));$line1=([string]$b.line1).PadRight($chars).Substring(0,$chars);$line2=([string]$b.line2).PadRight($chars).Substring(0,$chars);$script:DisplayState=@{line1=$line1;line2=$line2;chars=$chars;companyName=[string]$b.companyName;logo=[string]$b.logo;items=@($b.items);total=[double]$b.total;currency=([string]$b.currency);customerName=[string]$b.customerName;updatedAt=(Get-Date).ToUniversalTime().ToString('o')};$portName=[string]$b.port;if(!$portName){throw 'COM port is required'};$chars=[Math]::Max(8,[Math]::Min(80,[int]$b.chars));$baud=[int]$b.baud;if(!$baud){$baud=9600};$sp=New-Object IO.Ports.SerialPort($portName,$baud,'None',8,'One');$sp.ReadTimeout=5000;$sp.WriteTimeout=5000;$sp.Open();$line1=([string]$b.line1).PadRight($chars).Substring(0,$chars);$line2=([string]$b.line2).PadRight($chars).Substring(0,$chars);$sp.Write([char]12);$sp.Write($line1+$line2);$sp.Close();Send-Json $s 200 @{ok=$true};return}
     if($req.path -like '/remote-print/*'){
