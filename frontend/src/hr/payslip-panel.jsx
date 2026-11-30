@@ -164,7 +164,7 @@ export default function PayslipPanel({api,outlet,outletName,can,company}) {
       } else {
         const file=shareDialog.file;
         if(!file)throw new Error('The payslip PDF is not ready. Close this window and try again.');
-        const message=`Hi ${selected.full_name_snapshot},\n\nYour payslip ${selected.payslip_no} for ${showDate(selected.period_start)} – ${showDate(selected.period_end)} is attached as a PDF.\n\n${outletName}`;
+        const message=`Hi ${selected.full_name_snapshot},\n\nYour payslip ${selected.payslip_no} for ${showDate(selected.period_start)} – ${showDate(selected.period_end)} is attached as a PDF.\n\nThe PDF is password protected. Password: the last 3 letters of your name + the last 3 digits of your IC / passport number, in capital letters with no spaces or dashes (example: AHMAD + passport 123456 = MAD456).\n\n${outletName}`;
         let nativeFileShare=false;try{nativeFileShare=typeof navigator.share==='function'&&typeof navigator.canShare==='function'&&navigator.canShare({files:[file]});}catch{}
         if(nativeFileShare){
           await navigator.share({files:[file],title:`Payslip ${selected.payslip_no}`,text:message});
@@ -211,9 +211,9 @@ export default function PayslipPanel({api,outlet,outletName,can,company}) {
     popup.document.write(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Payslip ${e(slip.payslip_no)}</title><style>
       @page{size:A4;margin:12mm}*{box-sizing:border-box}body{font:12px "Times New Roman",Times,serif;color:#111;margin:0;background:#fff}
       .sheet{max-width:186mm;margin:0 auto;padding:4mm 0;position:relative}
-      .head{display:flex;align-items:flex-start;gap:12px}.logo{max-width:78px;max-height:64px;object-fit:contain;flex:0 0 auto}
-      .co{flex:1;font-family:Arial,sans-serif}.co .name{font-size:17px;font-weight:800}.co .name small{font-weight:400;font-size:11px;margin-left:8px}.co div{font-size:11px;line-height:1.5}
-      .period{font-family:Arial,sans-serif;font-size:12px;white-space:nowrap;align-self:flex-end;padding-bottom:2px}
+      .head{display:flex;align-items:center;gap:16px;padding-bottom:10px;border-bottom:1px solid #d4d4d4}.logo{height:58px;max-width:120px;object-fit:contain;flex:0 0 auto}
+      .co{flex:1;font-family:Arial,sans-serif;color:#222}.co .name{font-size:14px;font-weight:600;letter-spacing:.4px;margin-bottom:3px}.co .name small{font-weight:400;font-size:10.5px;margin-left:6px;color:#555;letter-spacing:0}.co div{font-size:10.5px;line-height:1.55;color:#444}
+      .period{font-family:Arial,sans-serif;text-align:right;white-space:nowrap;align-self:center;color:#222}.period small{display:block;font-size:9.5px;letter-spacing:2px;color:#777;margin-bottom:2px}.period b{font-size:13px;font-weight:600}
       .box{border:1px solid #333;border-radius:10px;margin-top:12px;overflow:hidden}
       .info{display:grid;grid-template-columns:1.3fr 1.3fr 1.25fr;gap:4px 14px;padding:12px 16px}
       .kv{display:grid;grid-template-columns:84px 10px 1fr;font-size:12px;line-height:1.55}.kv b{font-weight:400;overflow-wrap:anywhere}.kv-wide{grid-template-columns:100px 10px 1fr}
@@ -227,7 +227,7 @@ export default function PayslipPanel({api,outlet,outletName,can,company}) {
       .stamp{position:absolute;top:70mm;left:50%;transform:translateX(-50%) rotate(-18deg);font:800 70px Arial,sans-serif;color:rgba(185,28,28,.12);letter-spacing:8px;pointer-events:none}
       @media print{body{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
     </style></head><body><main class="sheet">${status&&status!=='ISSUED'?`<div class="stamp">${e(status)}</div>`:''}
-      <header class="head">${logo}<div class="co"><div class="name">${e(clean(co.name).toUpperCase()||outletName||'Company')}${clean(co.taxNumber)?`<small>(${e(clean(co.taxNumber))})</small>`:''}</div>${address?`<div>${e(address.toUpperCase())}</div>`:''}${contact?`<div>${e(contact)}</div>`:''}</div><div class="period">Payslip For&nbsp;&nbsp;${e(month)}</div></header>
+      <header class="head">${logo}<div class="co"><div class="name">${e(clean(co.name).toUpperCase()||outletName||'Company')}${(clean(co.registrationNo)||clean(co.taxNumber))?`<small>(${e(clean(co.registrationNo)||clean(co.taxNumber))})</small>`:''}</div>${address?`<div>${e(address.toUpperCase())}</div>`:''}${contact?`<div>${e(contact)}</div>`:''}</div><div class="period"><small>PAYSLIP FOR</small><b>${e(month)}</b></div></header>
       <section class="box info">
         <div>${kv('NAME',slip.full_name_snapshot)}${kv('IC / PASSPORT',identity)}${kv('POSITION',slip.position_snapshot)}${kv('PAY PERIOD',dmy(slip.period_start)+' – '+dmy(slip.period_end))}</div>
         <div>${kv('EMP ID',slip.staff_code_snapshot)}${kv('DEPT',slip.department_snapshot)}${kv('BANK',extra.bank_name)}${kv('BANK A/C NO.',extra.bank_account)}</div>
