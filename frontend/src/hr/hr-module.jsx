@@ -33,7 +33,7 @@ function Dialog({title,onClose,children,busy}) {
   return <dialog ref={element} className="hr-dialog hr-module" onCancel={event=>{event.preventDefault();if(!busy)onClose();}}><div className="hr-dialog-head"><h2>{title}</h2><button type="button" aria-label="Close" disabled={busy} onClick={onClose}>×</button></div>{children}</dialog>;
 }
 
-export default function HrModule({activeUser,initialOutlet,request}) {
+export default function HrModule({activeUser,initialOutlet,request,company}) {
   // HR outlet selection is local to HR and never changes the POS outlet/session.
   const requestRef=useRef(request); requestRef.current=request;
   const [outlet,setOutlet]=useState(String(initialOutlet));
@@ -103,7 +103,7 @@ export default function HrModule({activeUser,initialOutlet,request}) {
         </div>}
       </>}
       {tab==='HR Settings'&&canSettings&&<Settings masters={masters} api={api} isAdmin={activeUser?.role==='Administrator'} adminUserId={activeUser?.id} onComplete={message=>{setNotice(message);setRefresh(value=>value+1);}} onEdit={(kind,data)=>setDialog({kind:'master',master:kind,data})}/>}
-      {tab==='Payslip'&&<PayslipPanel api={api} outlet={outlet} outletName={options.outlets.find(item=>String(item.id)===String(outlet))?.outlet_name||'SP-Manager'} can={can}/>}
+      {tab==='Payslip'&&<PayslipPanel api={api} outlet={outlet} outletName={options.outlets.find(item=>String(item.id)===String(outlet))?.outlet_name||'SP-Manager'} can={can} company={company}/>}
       {['Attendance','Shift & Schedule','Leave Management','Overtime','Payroll','Claims & Advances','HR Documents','HR Reports'].includes(tab)&&<OperationsPanel tab={tab} api={api} can={can} onNavigate={setTab}/>}
     </>}
     </div>

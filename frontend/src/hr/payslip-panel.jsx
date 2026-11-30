@@ -50,7 +50,7 @@ function LinesEditor({title,lines,onChange}) {
   </div>;
 }
 
-export default function PayslipPanel({api,outlet,outletName,can}) {
+export default function PayslipPanel({api,outlet,outletName,can,company}) {
   const apiRef=useRef(api);apiRef.current=api;
   const [period,setPeriod]=useState(today().slice(0,7));
   const [rows,setRows]=useState([]),[employees,setEmployees]=useState([]);
@@ -182,22 +182,67 @@ export default function PayslipPanel({api,outlet,outletName,can}) {
     } catch(e){if(e?.name==='AbortError'){setNotice('PDF sharing was cancelled.');setShareDialog(null);}else setShareDialog(current=>current?{...current,error:e.message}:null);}
     finally{setBusy(false);}
   };
-  const printPayslip=()=>{
+  // Printed payslip (classic layout with the company logo used on invoices). The on-screen payslip above stays as it is.
+  // Bank, EPF and SOCSO numbers come from the salary profile; the IC / passport only for HR IC / Passport Access.
+  const printPayslip=async()=>{
     if(!selected)return;
-    const popup=window.open('','_blank','width=900,height=900');
+    const slip=selected;
+    const popup=window.open('','_blank','width=900,height=1000');
     if(!popup){setError('Allow pop-ups to print the payslip.');return;}
-    const cell=(label,value)=>`<tr><td>${htmlEscape(label)}</td><td class="money">${htmlEscape(value)}</td></tr>`;
-    const earningRows=[cell('Basic pay',amount(selected.basic_pay,selected.currency_code)),cell('Fixed allowance',amount(selected.fixed_allowance,selected.currency_code)),...(selected.earnings||[]).map(line=>cell(line.label,amount(line.amount,selected.currency_code)))].join('');
-    const deductionRows=(selected.deductions||[]).map(line=>cell(line.label,amount(line.amount,selected.currency_code))).join('')||'<tr><td colspan="2" class="empty">No deductions</td></tr>';
+    popup.document.write('<p style="font:15px Arial,sans-serif;color:#475569;padding:24px">Preparing payslip…</p>');
+    let extra={};
+    try{extra=(await apiRef.current('payslip-print',{id:slip.id}))?.print||{};}catch(e){extra={};}
+    if(popup.closed)return;
+    const e=htmlEscape,co=company||{};
+    const num=value=>Number(value||0).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2});
+    const dmy=value=>{const m=String(value||'').match(/^(\d{4})-(\d{2})-(\d{2})/);return m?`${m[3]}/${m[2]}/${m[1]}`:String(value||'');};
+    const month=(()=>{const m=String(slip.period_start||'').match(/^(\d{4})-(\d{2})/);return m?new Date(Date.UTC(+m[1],+m[2]-1,1)).toLocaleDateString('en-GB',{month:'long',year:'numeric',timeZone:'UTC'}):'';})();
+    const clean=v=>String(v??'').trim();
+    const address=clean(co.outletAddress)?clean(co.outletAddress).split(/\r?\n/).map(clean).filter(Boolean).join(', '):[clean(co.buildingNumber),clean(co.streetName),clean(co.additionalStreetName),clean(co.plotIdentification),[clean(co.postalCode),clean(co.city)].filter(Boolean).join(' '),clean(co.district),clean(co.state)].filter(Boolean).join(', ');
+    const contact=[clean(co.phoneNumber)&&'Tel : '+clean(co.phoneNumber),clean(co.email)&&'Email : '+clean(co.email)].filter(Boolean).join(' / ');
+    const logo=co.logo?`<img class="logo" src="${e(co.logo)}" alt="">`:'';
+    const kv=(label,value,wide)=>`<div class="kv${wide?' kv-wide':''}"><span>${e(label)}</span><span>:</span><b>${e(value||'—')}</b></div>`;
+    const identity=extra.identity_number||(extra.identity_hidden?'Restricted':'');
+    const line=(label,earn,ded)=>`<tr><td>${e(String(label||'').toUpperCase())}</td><td class="e">${earn===''?'':e(num(earn))}</td><td class="d">${ded===''?'':e(num(ded))}</td></tr>`;
+    const earningLines=[line('Basic salary',slip.basic_pay,''),line('Fixed allowance',slip.fixed_allowance,''),...(slip.earnings||[]).map(item=>line(item.label,item.amount,''))].join('');
+    const deductionLines=(slip.deductions||[]).map(item=>line(item.label,'',item.amount)).join('');
+    const status=String(slip.status||'').toUpperCase();
     popup.document.open();
-    popup.document.write(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Payslip ${htmlEscape(selected.payslip_no)}</title><style>
-      @page{size:A4;margin:16mm}*{box-sizing:border-box}body{font:14px Arial,sans-serif;color:#172033;margin:0}.sheet{max-width:780px;margin:0 auto}.top{display:flex;justify-content:space-between;gap:24px;align-items:center;border-radius:12px;background:#075985;color:#fff;padding:24px 26px}.top h1{font-size:32px;letter-spacing:2px;margin:4px 0 8px}.top p{margin:5px 0;color:#e0f2fe}.eyebrow{font-size:11px;letter-spacing:2px;font-weight:bold;color:#bae6fd}.tag{border:1px solid #bfdbfe;border-radius:20px;padding:7px 13px;font-size:11px;font-weight:bold}.facts{display:grid;grid-template-columns:repeat(3,1fr);gap:18px 24px;margin:24px 0}.fact span{display:block;color:#64748b;font-size:11px;margin-bottom:5px}.fact strong{overflow-wrap:anywhere}.section{margin-top:22px}.section h2{font-size:15px;margin:0 0 8px;padding-bottom:7px;border-bottom:1px solid #d8e0e8}table{width:100%;border-collapse:collapse}td{padding:9px 8px;border-bottom:1px solid #e5eaf0}.money{text-align:right;font-variant-numeric:tabular-nums}.total td{font-weight:700;border-top:1px solid #98a6b5}.net{display:flex;justify-content:space-between;background:#e0f2fe;border:1px solid #bae6fd;border-radius:8px;padding:16px 14px;margin-top:20px;font-size:18px}.notes{margin-top:18px;white-space:pre-wrap}.empty{color:#64748b;text-align:center}.footer{margin-top:32px;padding-top:10px;border-top:1px solid #d8e0e8;color:#64748b;font-size:10px;text-align:center}@media print{body{print-color-adjust:exact;-webkit-print-color-adjust:exact}.sheet{max-width:none}}
-    </style></head><body><main class="sheet"><header class="top"><div><div class="eyebrow">PAY STATEMENT</div><h1>PAYSLIP</h1><p>${htmlEscape(outletName||'Company')}</p><p><strong>Reference: ${htmlEscape(selected.payslip_no)}</strong></p></div><span class="tag">${htmlEscape(selected.status)}</span></header>
-      <section class="facts"><div class="fact"><span>Employee</span><strong>${htmlEscape(selected.full_name_snapshot)}</strong></div><div class="fact"><span>Staff code</span><strong>${htmlEscape(selected.staff_code_snapshot)}</strong></div><div class="fact"><span>Department</span><strong>${htmlEscape(selected.department_snapshot||'—')}</strong></div><div class="fact"><span>Position</span><strong>${htmlEscape(selected.position_snapshot||'—')}</strong></div><div class="fact"><span>Pay period</span><strong>${htmlEscape(selected.period_start)} – ${htmlEscape(selected.period_end)}</strong></div><div class="fact"><span>Pay date</span><strong>${htmlEscape(selected.pay_date)}</strong></div></section>
-      <section class="section"><h2>Earnings</h2><table>${earningRows}<tr class="total"><td>Gross pay</td><td class="money">${htmlEscape(amount(selected.gross_pay,selected.currency_code))}</td></tr></table></section>
-      <section class="section"><h2>Deductions</h2><table>${deductionRows}<tr class="total"><td>Total deductions</td><td class="money">${htmlEscape(amount(selected.total_deductions,selected.currency_code))}</td></tr></table></section>
-      <div class="net"><strong>Net pay</strong><strong>${htmlEscape(amount(selected.net_pay,selected.currency_code))}</strong></div>${selected.notes?`<p class="notes"><strong>Notes:</strong> ${htmlEscape(selected.notes)}</p>`:''}${selected.void_reason?`<p class="notes"><strong>Void reason:</strong> ${htmlEscape(selected.void_reason)}</p>`:''}</main></body></html>`);
-    popup.document.close();popup.focus();popup.setTimeout(()=>popup.print(),250);
+    popup.document.write(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Payslip ${e(slip.payslip_no)}</title><style>
+      @page{size:A4;margin:12mm}*{box-sizing:border-box}body{font:12px "Times New Roman",Times,serif;color:#111;margin:0;background:#fff}
+      .sheet{max-width:186mm;margin:0 auto;padding:4mm 0;position:relative}
+      .head{display:flex;align-items:flex-start;gap:12px}.logo{max-width:78px;max-height:64px;object-fit:contain;flex:0 0 auto}
+      .co{flex:1;font-family:Arial,sans-serif}.co .name{font-size:17px;font-weight:800}.co .name small{font-weight:400;font-size:11px;margin-left:8px}.co div{font-size:11px;line-height:1.5}
+      .period{font-family:Arial,sans-serif;font-size:12px;white-space:nowrap;align-self:flex-end;padding-bottom:2px}
+      .box{border:1px solid #333;border-radius:10px;margin-top:12px;overflow:hidden}
+      .info{display:grid;grid-template-columns:1.3fr 1.3fr 1.25fr;gap:4px 14px;padding:12px 16px}
+      .kv{display:grid;grid-template-columns:84px 10px 1fr;font-size:12px;line-height:1.55}.kv b{font-weight:400;overflow-wrap:anywhere}.kv-wide{grid-template-columns:100px 10px 1fr}
+      .tbl{width:100%;border-collapse:collapse}.tbl th{font-weight:400;text-align:left;padding:7px 14px;border-bottom:1px solid #333}
+      .tbl th.e,.tbl th.d,.tbl td.e,.tbl td.d{text-align:right;font-variant-numeric:tabular-nums}.tbl td{padding:2px 14px;vertical-align:top}
+      .tbl td.e{width:120px}.tbl td.d,.tbl th.d{border-left:1px solid #333;width:200px}.tbl tr.gap td{height:12px}.tbl tr.fill td{height:60px}
+      .totals{display:grid;grid-template-columns:1fr 200px;border-top:1px solid #333}.totals>div{padding:10px 14px;display:flex;justify-content:space-between;gap:10px}.totals .right{border-left:1px solid #333}
+      .net{display:flex;justify-content:flex-end;gap:28px;align-items:baseline;margin-top:14px;font-size:15px}.net b{font-size:16px}
+      .notes{margin-top:12px;white-space:pre-wrap}
+      .foot{margin-top:14px;font:10px Arial,sans-serif;color:#555;display:flex;justify-content:space-between}
+      .stamp{position:absolute;top:70mm;left:50%;transform:translateX(-50%) rotate(-18deg);font:800 70px Arial,sans-serif;color:rgba(185,28,28,.12);letter-spacing:8px;pointer-events:none}
+      @media print{body{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
+    </style></head><body><main class="sheet">${status&&status!=='ISSUED'?`<div class="stamp">${e(status)}</div>`:''}
+      <header class="head">${logo}<div class="co"><div class="name">${e(clean(co.name).toUpperCase()||outletName||'Company')}${clean(co.taxNumber)?`<small>(${e(clean(co.taxNumber))})</small>`:''}</div>${address?`<div>${e(address.toUpperCase())}</div>`:''}${contact?`<div>${e(contact)}</div>`:''}</div><div class="period">Payslip For&nbsp;&nbsp;${e(month)}</div></header>
+      <section class="box info">
+        <div>${kv('NAME',slip.full_name_snapshot)}${kv('IC / PASSPORT',identity)}${kv('POSITION',slip.position_snapshot)}${kv('PAY PERIOD',dmy(slip.period_start)+' – '+dmy(slip.period_end))}</div>
+        <div>${kv('EMP ID',slip.staff_code_snapshot)}${kv('DEPT',slip.department_snapshot)}${kv('BANK',extra.bank_name)}${kv('BANK A/C NO.',extra.bank_account)}</div>
+        <div>${kv('PAYMENT DATE',dmy(slip.pay_date),true)}${kv('REFERENCE',slip.payslip_no,true)}${extra.epf_number?kv('EPF NO.',extra.epf_number,true):''}${extra.socso_number?kv('SOCSO NO.',extra.socso_number,true):''}${status&&status!=='ISSUED'?kv('STATUS',status,true):''}</div>
+      </section>
+      <section class="box"><table class="tbl"><thead><tr><th>DESCRIPTION</th><th class="e">EARNINGS</th><th class="d">DEDUCTIONS</th></tr></thead><tbody>
+        <tr class="gap"><td></td><td></td><td class="d"></td></tr>${earningLines}${deductionLines?`<tr class="gap"><td></td><td></td><td class="d"></td></tr>${deductionLines}`:''}<tr class="fill"><td></td><td></td><td class="d"></td></tr>
+      </tbody></table><div class="totals"><div><span>TOTAL EARNINGS</span><span>${e(num(slip.gross_pay))}</span></div><div class="right"><span>TOTAL DEDUCTIONS</span><span>${e(num(slip.total_deductions))}</span></div></div></section>
+      <div class="net"><span>NETT PAY</span><b>${e(amount(slip.net_pay,slip.currency_code))}</b></div>
+      ${slip.notes?`<p class="notes"><b>Notes:</b> ${e(slip.notes)}</p>`:''}${slip.void_reason?`<p class="notes"><b>Void reason:</b> ${e(slip.void_reason)}</p>`:''}
+      <div class="foot"><span>This payslip is computer generated. No signature is required.</span><span>Printed ${e(dmy(today()))}</span></div>
+    </main></body></html>`);
+    popup.document.close();popup.focus();
+    const go=()=>popup.setTimeout(()=>popup.print(),250);
+    const img=popup.document.querySelector('img.logo');if(img&&!img.complete){img.addEventListener('load',go,{once:true});img.addEventListener('error',go,{once:true});}else go();
   };
   if(!canView)return <div className="panel"><h3>Payslip</h3><p>You need HR Salary Access permission to view payslips.</p></div>;
   return <div className="hr-payslip-module">
