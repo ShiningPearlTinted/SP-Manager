@@ -1706,11 +1706,11 @@ function ManagementIcon({label}){return <svg aria-hidden="true" viewBox="0 0 24 
   ["★","Loyalty","Loyalty","manageLoyalty"],
   ["▥","Reports","Reports","manageReports"],
   ["▰","Settings","Settings","manageSettings"],
-  ["⌕","Price Check","Price Check",null],
+  ["⌕","Price Check","Price Check","accessPriceCheck"],
   ["⛨","Warranty","Warranty","accessPriceCheck"]
  ];
  const safePermission=key=>key===null||isPermissionAllowed(activeUser,key);
- return <section className="management-page"><div className="management-head"><div><div className="eyebrow">MANAGEMENT</div><h2>Management</h2></div><span className="management-role">{activeUser?.role||"User"}</span></div><div className="management-grid">{items.filter(([,label])=>label!=="End of day").map(([ic,label,target,perm])=>{const allowed=safePermission(perm);return <button type="button" key={label} className={"management-card "+(allowed?"":"is-disabled")} disabled={!allowed} onClick={()=>{if(!allowed)return;if(label==="Outlet Management")setView("outlets");else if(target)setPage(target)}}><span aria-hidden="true"><ManagementIcon label={label}/></span><div><b>{label}</b></div><strong>›</strong></button>})}</div></section>
+ return <section className="management-page"><div className="management-head"><div><div className="eyebrow">MANAGEMENT</div><h2>Management</h2></div><span className="management-role">{activeUser?.role||"User"}</span></div><div className="management-grid">{/* Only the modules this user is permitted to open are shown. */}{items.filter(([,label,,perm])=>label!=="End of day"&&safePermission(perm)).map(([ic,label,target,perm])=>{const allowed=safePermission(perm);return <button type="button" key={label} className={"management-card "+(allowed?"":"is-disabled")} disabled={!allowed} onClick={()=>{if(!allowed)return;if(label==="Outlet Management")setView("outlets");else if(target)setPage(target)}}><span aria-hidden="true"><ManagementIcon label={label}/></span><div><b>{label}</b></div><strong>›</strong></button>})}{!items.some(([,label,,perm])=>label!=="End of day"&&safePermission(perm))&&<p className="management-empty">No modules have been assigned to this user. Ask an Administrator to set the permissions.</p>}</div></section>
 }
 
 function Dashboard({sales,total,products,customers,lowStock,setPage,businessDay,toggleBusiness}){
