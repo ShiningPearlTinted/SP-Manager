@@ -18,11 +18,11 @@ function PayslipField({label,children}) {return <label className="hr-field"><spa
 function PayslipActionDialog({action,reason,onReasonChange,onCancel,onConfirm,busy,error}) {
   const dialog=useRef(null);
   useEffect(()=>{dialog.current?.showModal();return ()=>dialog.current?.close();},[]);
-  const isVoid=action?.kind==='void';
+  const isVoid=action?.kind==='void',isDelete=action?.kind==='delete',danger=isVoid||isDelete;
   return <dialog ref={dialog} className="hr-dialog hr-module hr-confirm-dialog" aria-labelledby="payslip-action-title" onCancel={event=>{event.preventDefault();if(!busy)onCancel();}}>
-    <div className="hr-dialog-head"><div className="hr-confirm-heading"><span className={isVoid?'hr-confirm-icon danger':'hr-confirm-icon'}>{isVoid?'!':'✓'}</span><div><h2 id="payslip-action-title">{isVoid?'Void payslip':'Issue payslip'}</h2><p>{action?.row?.payslip_no}</p></div></div><button type="button" aria-label="Close" disabled={busy} onClick={onCancel}>×</button></div>
-    <div className="hr-confirm-body">{error&&<div className="hr-error" role="alert">{error}</div>}{isVoid?<><p>This payslip will be marked <strong>VOID</strong> and kept in the record. Enter a reason to continue.</p><PayslipField label="Reason for voiding"><textarea rows="3" maxLength="500" required autoFocus value={reason} onChange={event=>onReasonChange(event.target.value)} placeholder="Explain why this payslip is being voided"/></PayslipField></>:<><p>Issue this payslip for <strong>{action?.row?.full_name_snapshot}</strong>?</p><div className="hr-confirm-summary"><span>Net pay</span><strong>{amount(action?.row?.net_pay,action?.row?.currency_code)}</strong></div></>}</div>
-    <div className="hr-form-actions"><button type="button" disabled={busy} onClick={onCancel}>Cancel</button><button type="button" className={isVoid?'danger':'primary'} disabled={busy||isVoid&&!reason.trim()} onClick={onConfirm}>{busy?'Processing…':isVoid?'Void Payslip':'Issue Payslip'}</button></div>
+    <div className="hr-dialog-head"><div className="hr-confirm-heading"><span className={danger?'hr-confirm-icon danger':'hr-confirm-icon'}>{danger?'!':'✓'}</span><div><h2 id="payslip-action-title">{isDelete?'Delete payslip':isVoid?'Void payslip':'Issue payslip'}</h2><p>{action?.row?.payslip_no}</p></div></div><button type="button" aria-label="Close" disabled={busy} onClick={onCancel}>×</button></div>
+    <div className="hr-confirm-body">{error&&<div className="hr-error" role="alert">{error}</div>}{isDelete?<p>Delete payslip <strong>{action?.row?.payslip_no}</strong> for <strong>{action?.row?.full_name_snapshot}</strong> permanently? This cannot be undone. The deletion is recorded in the audit log.</p>:isVoid?<><p>This payslip will be marked <strong>VOID</strong> and kept in the record. Enter a reason to continue.</p><PayslipField label="Reason for voiding"><textarea rows="3" maxLength="500" required autoFocus value={reason} onChange={event=>onReasonChange(event.target.value)} placeholder="Explain why this payslip is being voided"/></PayslipField></>:<><p>Issue this payslip for <strong>{action?.row?.full_name_snapshot}</strong>?</p><div className="hr-confirm-summary"><span>Net pay</span><strong>{amount(action?.row?.net_pay,action?.row?.currency_code)}</strong></div></>}</div>
+    <div className="hr-form-actions"><button type="button" disabled={busy} onClick={onCancel}>Cancel</button><button type="button" className={danger?'danger':'primary'} disabled={busy||isVoid&&!reason.trim()} onClick={onConfirm}>{busy?'Processing…':isDelete?'Delete Payslip':isVoid?'Void Payslip':'Issue Payslip'}</button></div>
   </dialog>;
 }
 const whatsappPhone=value=>{let phone=String(value||'').replace(/\D/g,'');if(phone.startsWith('00'))phone=phone.slice(2);else if(phone.startsWith('0'))phone='60'+phone.slice(1);return phone;};
@@ -65,7 +65,7 @@ function LinesEditor({title,lines,onChange,items=[]}) {
   </div>;
 }
 
-export default function PayslipPanel({api,outlet,outletName,can,company}) {
+export default function PayslipPanel({api,outlet,outletName,can,company,isAdmin=false}) {
   const apiRef=useRef(api);apiRef.current=api;
   const [period,setPeriod]=useState(today().slice(0,7));
   const [rows,setRows]=useState([]),[employees,setEmployees]=useState([]);
@@ -129,6 +129,7 @@ export default function PayslipPanel({api,outlet,outletName,can,company}) {
   const setSelectedIdAfterRefresh=id=>setSelectAfterRefresh(id);
   useEffect(()=>{if(selectAfterRefresh){const row=rows.find(item=>Number(item.id)===Number(selectAfterRefresh));if(row){setSelected(row);setSelectAfterRefresh(null);}}},[rows,selectAfterRefresh]);
   const issue=row=>{setError('');setActionDialog({kind:'issue',row});};
+  const deletePayslip=row=>{setError('');setActionDialog({kind:'delete',row});};
   const voidPayslip=row=>{setError('');setActionReason('');setActionDialog({kind:'void',row});};
   const confirmStatusChange=async()=>{
     if(!actionDialog||busy)return;
@@ -136,7 +137,11 @@ export default function PayslipPanel({api,outlet,outletName,can,company}) {
     if(action.kind==='void'&&!reason){setError('Please enter a reason before voiding this payslip.');return;}
     setBusy(true);setError('');
     try {
-      if(action.kind==='issue'){
+      if(action.kind==='delete'){
+        await apiRef.current('delete-payslip',{id:action.row.id,request_id:crypto.randomUUID()},true);
+        setNotice('Payslip '+action.row.payslip_no+' deleted.');setSelected(current=>current&&String(current.id)===String(action.row.id)?null:current);
+        if(String(editingId||'')===String(action.row.id))resetForm();
+      } else if(action.kind==='issue'){
         await apiRef.current('issue-payslip',{id:action.row.id,request_id:crypto.randomUUID()},true);
         setNotice('Payslip issued.');setSelected({...action.row,status:'ISSUED'});
       } else {
@@ -280,7 +285,7 @@ export default function PayslipPanel({api,outlet,outletName,can,company}) {
       <div className="hr-form-actions"><button type="button" disabled={busy} onClick={resetForm}>Clear</button><button type="submit" className="primary" disabled={busy||net()<0}>{busy?'Saving…':editingId?'Update Draft':'Save Draft'}</button></div>
     </form>}
     <div className="panel hr-table-wrap"><h3>Payslips · {period}</h3>{loading?<p role="status">Loading payslips…</p>:<table className="hr-payslip-table"><thead><tr><th>Payslip</th><th>Employee</th><th>Pay date</th><th>Gross</th><th>Deductions</th><th>Net pay</th><th>Status</th><th>Actions</th></tr></thead><tbody>
-      {rows.map(row=><tr key={row.id}><td>{row.payslip_no}</td><td>{row.staff_code_snapshot} · {row.full_name_snapshot}</td><td>{showDate(row.pay_date)}</td><td>{amount(row.gross_pay,row.currency_code)}</td><td>{amount(row.total_deductions,row.currency_code)}</td><td>{amount(row.net_pay,row.currency_code)}</td><td><span className={'hr-badge '+(row.status==='ISSUED'?'active':'')}>{row.status}</span></td><td><div className="hr-payslip-actions"><button type="button" disabled={busy} onClick={()=>openRow(row)}>View / Print</button>{row.status==='DRAFT'&&canManage&&<><button type="button" disabled={busy} onClick={()=>editDraft(row)}>Edit</button><button type="button" className="primary" disabled={busy} onClick={()=>issue(row)}>Issue</button></>}{row.status==='ISSUED'&&canManage&&<><button type="button" disabled={busy} onClick={()=>sharePayslip('email',row)}>Email</button><button type="button" disabled={busy} onClick={()=>sharePayslip('whatsapp',row)}>WhatsApp</button></>}{row.status!=='VOID'&&canManage&&<button type="button" disabled={busy} onClick={()=>voidPayslip(row)}>Void</button>}</div></td></tr>)}
+      {rows.map(row=><tr key={row.id}><td>{row.payslip_no}</td><td>{row.staff_code_snapshot} · {row.full_name_snapshot}</td><td>{showDate(row.pay_date)}</td><td>{amount(row.gross_pay,row.currency_code)}</td><td>{amount(row.total_deductions,row.currency_code)}</td><td>{amount(row.net_pay,row.currency_code)}</td><td><span className={'hr-badge '+(row.status==='ISSUED'?'active':'')}>{row.status}</span></td><td><div className="hr-payslip-actions"><button type="button" disabled={busy} onClick={()=>openRow(row)}>View / Print</button>{row.status==='DRAFT'&&canManage&&<><button type="button" disabled={busy} onClick={()=>editDraft(row)}>Edit</button><button type="button" className="primary" disabled={busy} onClick={()=>issue(row)}>Issue</button></>}{row.status==='ISSUED'&&canManage&&<><button type="button" disabled={busy} onClick={()=>sharePayslip('email',row)}>Email</button><button type="button" disabled={busy} onClick={()=>sharePayslip('whatsapp',row)}>WhatsApp</button></>}{row.status!=='VOID'&&canManage&&<button type="button" disabled={busy} onClick={()=>voidPayslip(row)}>Void</button>}{isAdmin&&canManage&&row.status!=='ISSUED'&&<button type="button" className="danger" disabled={busy} onClick={()=>deletePayslip(row)}>Delete</button>}</div></td></tr>)}
       {!rows.length&&<tr><td colSpan="8">No payslips for this month yet.</td></tr>}</tbody></table>}</div>
     {selected&&<section className="panel hr-payslip-paper" aria-label="Payslip preview"><div className="hr-payslip-head"><div className="hr-payslip-title"><span>PAY STATEMENT</span><h2>PAYSLIP</h2><p>{outletName}</p><small>Reference: {selected.payslip_no}</small></div><div className="hr-payslip-actions-panel"><span className="hr-payslip-status">{selected.status}</span><div className="hr-payslip-tools"><button className="hr-no-print" type="button" disabled={busy||!canManage||selected.status!=='ISSUED'} title={selected.status!=='ISSUED'?'Issue this payslip before sharing it':'Email this payslip to the employee'} onClick={()=>sharePayslip('email')}>Email</button><button className="hr-no-print" type="button" disabled={busy||!canManage||selected.status!=='ISSUED'} title={selected.status!=='ISSUED'?'Issue this payslip before sharing it':'Open WhatsApp with a payslip notice'} onClick={()=>sharePayslip('whatsapp')}>WhatsApp</button><button className="hr-no-print" type="button" onClick={printPayslip}>Print payslip</button></div></div></div>
       <div className="hr-payslip-facts"><div><b>Employee</b><span>{selected.full_name_snapshot}</span></div><div><b>Staff code</b><span>{selected.staff_code_snapshot}</span></div><div><b>Department</b><span>{selected.department_snapshot||'—'}</span></div><div><b>Position</b><span>{selected.position_snapshot||'—'}</span></div><div><b>Pay period</b><span>{selected.period_start} – {selected.period_end}</span></div><div><b>Pay date</b><span>{selected.pay_date}</span></div></div>
