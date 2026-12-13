@@ -10,9 +10,9 @@ function b():array{$x=json_decode(file_get_contents('php://input')?:'',true);ret
 function o(array $x,int $s=200):never{http_response_code($s);echo json_encode($x,JSON_UNESCAPED_SLASHES|JSON_UNESCAPED_UNICODE);exit;}
 function oid():int{return max(1,(int)($_SERVER['SP_AUTH_OUTLET_ID']??0));}
 function uid2():int{return max(0,(int)($_SERVER['SP_AUTH_USER_ID']??0));}
-function col(PDO $p,string $t,string $c):bool{$q=$p->prepare('SELECT 1 FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name=? AND column_name=? LIMIT 1');$q->execute([$t,$c]);return(bool)$q->fetchColumn();}
+function col(PDO $p,string $t,string $c):bool{return spColumnExists($p,$t,$c);}
 function productNameColumn(PDO $p,string $alias=''):string{$column=col($p,'products','product_name')?'product_name':'name';if(!col($p,'products',$column))throw new RuntimeException('Products table is missing its name column.');return ($alias!==''?$alias.'.':'').'`'.$column.'`';}
-function tab(PDO $p,string $t):bool{$q=$p->prepare('SELECT 1 FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name=? LIMIT 1');$q->execute([$t]);return(bool)$q->fetchColumn();}
+function tab(PDO $p,string $t):bool{return spTableExists($p,$t);}
 function dt($v):?string{return spDateTime($v);}
 function j($v):array{$x=json_decode((string)$v,true);return is_array($x)?$x:[];}
 function nextNo(PDO $p,int $out,string $type,string $prefix):string {return spNextDocumentNumber($p,$out,$type,$prefix);}
@@ -68,6 +68,8 @@ function listRegister(PDO $p,int $out):array{
  $purData=$pur?$map('SELECT id k,data_json v FROM purchases WHERE outlet_id=? AND id IN ('.$in($pur).')',[$out,...$pur]):[];
  $invPaid=$inv?$map('SELECT id k,payment_status v FROM invoices WHERE outlet_id=? AND id IN ('.$in($inv).')',[$out,...$inv]):[];
  $quoPaid=$quo&&tab($p,'document_payments')?$map('SELECT quotation_id k,SUM(amount) v FROM document_payments WHERE quotation_id IN ('.$in($quo).') GROUP BY quotation_id',$quo):[];
+ // Discount per document (sales, quotations, invoices, purchases) for the register totals.
+ $discMap=[];foreach(['sale'=>'sales','quotation'=>'quotations','invoice'=>'invoices','purchase'=>'purchases'] as $dt=>$tbl){$dIds=$ids[$dt]??[];if($dIds&&col($p,$tbl,'discount'))$discMap[$dt]=$map("SELECT id k,discount v FROM `$tbl` WHERE outlet_id=? AND id IN (".$in($dIds).')',[$out,...$dIds]);}
  $rows=[];
  foreach($base as $r){
   $type0=$r['source_type'];$sid=(int)$r['source_id'];$id=(int)$r['party_id'];$party='';
@@ -88,7 +90,7 @@ function listRegister(PDO $p,int $out):array{
   elseif($type0==='invoice'){$v=$invPaid[(string)$sid]['v']??null;$paid=strtoupper((string)($v?:'UNPAID'))==='PAID'?'Paid':'Unpaid';}
   elseif($type0==='quotation'){$paid=paymentSummary([['amount'=>(float)($quoPaid[(string)$sid]['v']??0)]],(float)$r['total'])['status']==='PAID'?'Paid':'Unpaid';}
   $type=match($type0){'purchase'=>'100 - Purchase','sale'=>'200 - Sales','quotation'=>'230 - Proforma','invoice'=>'Invoice','refund'=>'220 - Refund','inventory_count'=>'300 - Inventory Count','loss'=>'400 - Loss And Damage','stock_return'=>'120 - Stock Return',default=>'Document'};
-  $rows[]=['id'=>$type0.':'.$sid,'sourceType'=>$type0,'sourceId'=>$sid,'no'=>(string)$r['number'],'externalDocument'=>$external,'documentType'=>$type,'paidStatus'=>$paid,'customerId'=>$id,'customerName'=>$party,'userName'=>$uname,'cashRegister'=>'POS','date'=>(string)$r['doc_date'],'total'=>(float)$r['total'],'status'=>(string)$r['status'],'items'=>$items];
+  $rows[]=['id'=>$type0.':'.$sid,'sourceType'=>$type0,'sourceId'=>$sid,'no'=>(string)$r['number'],'externalDocument'=>$external,'documentType'=>$type,'paidStatus'=>$paid,'customerId'=>$id,'customerName'=>$party,'userName'=>$uname,'cashRegister'=>'POS','date'=>(string)$r['doc_date'],'total'=>(float)$r['total'],'discount'=>round((float)($discMap[$type0][(string)$sid]['v']??0),2),'status'=>(string)$r['status'],'items'=>$items];
  }
  return $rows;
 }

@@ -7364,3 +7364,11 @@ button.pwa-install-button{display:inline-flex;align-items:center;justify-content
 .ar-pos-shell .ar-menu-panel>button,.ar-menu-panel>button{font-size:14px!important}
 .hardware-update-note{color:#b45309;font-weight:700}
 .settings-grid>.settings-row-note{grid-column:1/-1;margin:-4px 0 6px;font-size:12px;color:#64748b}
+/* Documents register: totals of the listed documents on the right of the heading */
+.dr-panel-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:8px 14px;border-bottom:1px solid var(--mg-border,#eef2f6)}
+.dr-panel .dr-panel-head h3{padding:0;border-bottom:0}
+.dr-totals{display:flex;align-items:center;gap:18px;flex-wrap:wrap;margin-left:auto}
+.dr-totals>div{text-align:right;line-height:1.25}
+.dr-totals small{display:block;font-size:11px;color:var(--mg-muted,#64748b);font-weight:600}
+.dr-totals b{font-size:14.5px;color:var(--mg-text,#0f172a)}
+@media (max-width:640px){.dr-totals{gap:10px;width:100%;justify-content:space-between}.dr-totals>div{text-align:left}}
