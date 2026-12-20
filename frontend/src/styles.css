@@ -7381,3 +7381,74 @@ button.pwa-install-button{display:inline-flex;align-items:center;justify-content
 .receipt-choice-grid .receipt-wa-tile button.receipt-wa-alt{position:absolute;left:50%;bottom:7px;transform:translateX(-50%);height:auto!important;padding:2px 6px!important;border:0!important;background:none!important;box-shadow:none!important;font-size:12px!important;font-weight:600;color:#9fd3ff!important;text-decoration:underline;white-space:nowrap;display:inline}
 .receipt-choice-grid .receipt-wa-tile button.receipt-wa-alt:hover{transform:translateX(-50%)!important;color:#cfe9ff!important}
 .receipt-choice-grid .receipt-wa-tile button:disabled{cursor:wait;opacity:.7}
+/* Payslip: deductions from the staff profile and salary advances are locked rows. */
+.hr-module .hr-payslip-line-locked{align-items:center}
+.hr-module .hr-payslip-line-locked .hr-locked-label,.hr-module .hr-payslip-line-locked .hr-locked-amount{display:block;padding:7px 10px;border:1px dashed #8cc3e3;border-radius:6px;background:#eef6fb;color:#145a80;font-size:12px}
+.hr-module .hr-payslip-line-locked .hr-locked-amount{text-align:left}
+.hr-module .hr-payslip-line-locked .hr-locked-source{font-size:11px;color:#5b7385;white-space:nowrap}
+.hr-module .hr-payslip-line-locked .hr-payslip-item{display:block;min-width:0}
+.hr-module .hr-payslip-line-locked .hr-locked-label,.hr-module .hr-payslip-line-locked .hr-locked-amount{box-sizing:border-box;width:100%}
+.hr-module .hr-payslip-line-locked .hr-locked-source{width:120px}
+/* ---- Payslip editor (cards + sticky totals) ---- */
+.psx-form{margin:0 0 18px;color:#1c2b36}
+.psx-form .psx-title{display:flex;align-items:center;gap:10px;margin:4px 0 14px}
+.psx-form .psx-title h3{margin:0;font-size:19px;font-weight:700}
+.psx-form .psx-badge{background:#fff3d6;color:#8a5a00;border-radius:999px;padding:3px 10px;font-size:11px;font-weight:700;letter-spacing:.4px}
+.psx-form .psx-layout{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:18px;align-items:start}
+.psx-form .psx-card{background:#fff;border:1px solid #e1e8ee;border-radius:12px;padding:16px 18px;margin:0 0 14px;box-shadow:0 1px 2px #0000000a}
+.psx-form .psx-card-head{display:flex;align-items:center;gap:9px;margin:0 0 12px}
+.psx-form .psx-card-head h4{margin:0;font-size:14px;font-weight:700}
+.psx-form .psx-step{width:22px;height:22px;flex:0 0 22px;border-radius:50%;background:#0b5f8a;color:#fff;font-size:11px;font-weight:700;display:grid;place-items:center}
+.psx-form .psx-hint{margin-left:auto;font-size:12px;color:#7a8b97}
+.psx-form .psx-add{margin-left:auto;font-size:12px;color:#0b5f8a;background:#fff;border:1px solid #bcd8e8;border-radius:8px;padding:6px 11px;font-weight:600;cursor:pointer}
+.psx-form .psx-add:hover{background:#f0f7fb}
+.psx-form .psx-grid{display:grid;grid-template-columns:2fr 1fr 1fr 1fr;gap:12px}
+.psx-form .hr-field{margin:0}
+.psx-form .hr-field>span{font-size:11px;color:#5c6f7d;font-weight:600}
+.psx-form input,.psx-form select,.psx-form textarea{border:1px solid #d3dde5;border-radius:8px;padding:9px 11px;font-size:13px;background:#fff;color:#1c2b36;min-height:38px;width:100%;box-sizing:border-box}
+.psx-form input:focus,.psx-form select:focus,.psx-form textarea:focus{outline:none;border-color:#0b5f8a;box-shadow:0 0 0 3px #0b5f8a1f}
+.psx-form input:disabled,.psx-form select:disabled{background:#f5f8fa;color:#55636e}
+.psx-form .psx-num,.psx-form .psx-amount-input{text-align:right;font-variant-numeric:tabular-nums}
+.psx-form .psx-row{display:grid;grid-template-columns:minmax(0,1fr) 140px 34px;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid #eef2f5}
+.psx-form .psx-row:last-of-type{border-bottom:0}
+.psx-form .psx-locked .psx-label{color:#455a68;font-size:13px}
+.psx-form .psx-label small{display:block;font-size:11px;color:#8a9aa6;margin-top:2px}
+.psx-form .psx-chip{display:inline-block;font-size:10.5px;background:#eaf3f9;color:#0b5f8a;border-radius:6px;padding:2px 7px;margin-left:8px;font-weight:600;vertical-align:1px}
+.psx-form .psx-amt{text-align:right;font-weight:600;font-variant-numeric:tabular-nums;padding-right:11px}
+.psx-form .psx-lock{text-align:center;font-size:13px;opacity:.75}
+.psx-form .psx-item{display:flex;gap:8px;min-width:0}
+.psx-form .psx-item select{flex:1 1 45%}.psx-form .psx-item input{flex:1 1 55%}
+.psx-form .psx-remove{width:32px;height:32px;border-radius:8px;border:1px solid #f0c9c9;background:#fff;color:#c0392b;font-size:17px;line-height:1;cursor:pointer;padding:0}
+.psx-form .psx-remove:hover{background:#fdf0f0}
+.psx-form .psx-empty{margin:6px 0 0;font-size:12px;color:#8a9aa6}
+.psx-form .psx-advance{display:grid;grid-template-columns:minmax(0,1fr) 140px;gap:10px;align-items:center;padding:10px 12px;border:1px solid #e1e8ee;border-radius:10px;margin-bottom:8px}
+.psx-form .psx-advance.on{border-color:#0b5f8a;background:#f3f9fc}
+.psx-form .psx-advance label{display:flex;align-items:center;gap:12px;cursor:pointer;margin:0}
+.psx-form .psx-advance input[type=checkbox]{width:17px;height:17px;min-height:0;flex:0 0 17px;accent-color:#0b5f8a}
+.psx-form .psx-advance small{display:block;color:#7a8b97;font-size:11.5px;margin-top:2px}
+.psx-form .psx-advance input[type=number]{text-align:right}
+.psx-form .psx-notes{min-height:56px;resize:vertical}
+.psx-form .psx-summary{position:sticky;top:16px}
+.psx-form .psx-sum-head{background:#0b5f8a;color:#fff;border-radius:12px 12px 0 0;padding:16px 18px}
+.psx-form .psx-sum-head small{opacity:.75;font-size:11px;letter-spacing:1px}
+.psx-form .psx-sum-head b{display:block;font-size:26px;margin-top:4px;font-variant-numeric:tabular-nums}
+.psx-form .psx-sum-body{background:#fff;border:1px solid #e1e8ee;border-top:0;border-radius:0 0 12px 12px;padding:14px 18px}
+.psx-form .psx-sum-line{display:flex;justify-content:space-between;padding:6px 0;color:#455a68}
+.psx-form .psx-sum-line b{color:#1c2b36;font-variant-numeric:tabular-nums}
+.psx-form .psx-sum-line.neg b{color:#c0392b}
+.psx-form .psx-sum-line.total{border-top:1px dashed #d3dde5;margin-top:6px;padding-top:10px;font-weight:700}
+.psx-form .psx-sum-line.total span{color:#1c2b36}
+.psx-form .psx-sum-ok{font-size:11.5px;color:#1f7a45;background:#e8f6ee;border-radius:8px;padding:8px 10px;margin-top:10px}
+.psx-form .psx-sum-error{font-size:11.5px;color:#a12a1e;background:#fdecea;border-radius:8px;padding:8px 10px;margin-top:10px}
+.psx-form .psx-btn{display:block;width:100%;margin-top:10px;border-radius:9px;padding:11px;font-weight:700;font-size:13px;border:1px solid #d3dde5;background:#fff;color:#455a68;cursor:pointer}
+.psx-form .psx-btn.primary{background:#0b5f8a;border-color:#0b5f8a;color:#fff}
+.psx-form .psx-btn.primary:hover{background:#094f73}
+.psx-form .psx-btn.link{border:0;color:#7a8b97;margin-top:2px;font-weight:600}
+.psx-form .psx-btn:disabled{opacity:.55;cursor:not-allowed}
+@media (max-width:1000px){.psx-form .psx-layout{grid-template-columns:1fr}.psx-form .psx-summary{position:static}.psx-form .psx-grid{grid-template-columns:1fr 1fr}}
+@media (max-width:600px){.psx-form .psx-grid{grid-template-columns:1fr}.psx-form .psx-row{grid-template-columns:minmax(0,1fr) 100px 32px}.psx-form .psx-item{flex-direction:column}.psx-form .psx-advance{grid-template-columns:1fr}}
+.psx-form .psx-summary{background:none!important;padding:0!important;border:0!important;box-shadow:none!important;color:#1c2b36;font-size:13px}
+.psx-form .psx-sum-line{gap:12px;font-size:13px}.psx-form .psx-sum-line b{white-space:nowrap}
+.psx-form input,.psx-form select,.psx-form textarea,.psx-form button{font-family:inherit}
+.psx-form .psx-btn{text-align:center}
+.psx-form .psx-amt{font-size:13.5px}

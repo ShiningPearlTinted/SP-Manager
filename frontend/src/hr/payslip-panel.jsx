@@ -10,6 +10,9 @@ const ALLOWANCES=[['meal_allowance','MEAL ALLOWANCE'],['housing_allowance','HOUS
 const SALARY_DEDUCTIONS=[['meal_deduction','MEAL DEDUCTION'],['housing_deduction','HOUSING DEDUCTION'],['transport_deduction','TRANSPORT DEDUCTION']];
 const profileLines=(item,list)=>list.filter(([key])=>Number(item?.[key]||0)>0).map(([key,label])=>({label,amount:Number(item[key]).toFixed(2)}));
 const allowanceLines=item=>ALLOWANCES.filter(([key])=>Number(item?.[key]||0)>0).map(([key,label])=>({label,amount:Number(item[key]).toFixed(2)}));
+const PROFILE_DEDUCTION_LABELS=SALARY_DEDUCTIONS.map(([,label])=>label);
+const isProfileDeduction=line=>PROFILE_DEDUCTION_LABELS.includes(String(line?.label||'').trim().toUpperCase());
+const isAdvanceLine=line=>/^\s*salary advance repayment\b/i.test(String(line?.label||''));
 // Payslip item descriptions are always saved in capital letters.
 const cleanLines=lines=>lines.map(line=>({label:String(line.label||'').trim().toUpperCase(),amount:String(line.amount||'')}));
 const htmlEscape=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
@@ -47,22 +50,30 @@ function PayslipShareDialog({channel,employee,payslipNo,onCancel,onConfirm,busy,
 // Common payslip items to choose from; "Other" lets the user type their own description.
 const EARNING_ITEMS=['SALES INCENTIVE','INCENTIVE','COMMISSION','BONUS','OVERTIME','SPECIAL ALLOWANCE','MEAL ALLOWANCE','HOUSING ALLOWANCE','TRANSPORT ALLOWANCE'];
 const DEDUCTION_ITEMS=['EPF','SOCSO','EIS','PCB (INCOME TAX)','MEAL DEDUCTION','HOUSING DEDUCTION','TRANSPORT DEDUCTION','UNPAID LEAVE','LATENESS'];
-function LinesEditor({title,lines,onChange,items=[]}) {
+// One numbered card of payslip lines. Locked rows (basic salary, staff profile deductions, salary advance repayments)
+// come first and cannot be edited here; the user adds and edits only the extra lines below them.
+function LinesEditor({step,title,addLabel,emptyText,lines,onChange,items=[],locked=[]}) {
   const update=(index,changes)=>onChange(lines.map((line,i)=>i===index?{...line,...changes}:line));
   const isOther=line=>Boolean(line.other)||(String(line.label||'')!==''&&!items.includes(String(line.label).toUpperCase()));
-  return <div className="hr-payslip-lines"><div className="hr-toolbar"><h4>{title}</h4><button type="button" onClick={()=>onChange([...lines,{label:'',amount:''}])}>Add line</button></div>
-    {lines.map((line,index)=><div className="hr-payslip-line" key={index}>
-      <div className="hr-payslip-item">
+  return <section className="psx-card">
+    <div className="psx-card-head"><span className="psx-step">{step}</span><h4>{title}</h4><button type="button" className="psx-add" onClick={()=>onChange([...lines,{label:'',amount:''}])}>+ {addLabel}</button></div>
+    {locked.map((line,index)=><div className="psx-row psx-locked" key={`locked-${index}`}>
+      <div className="psx-label">{line.label}{line.chip&&<span className="psx-chip">{line.chip}</span>}{line.note&&<small>{line.note}</small>}</div>
+      <div className="psx-amt">{Number(line.amount||0).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2})}</div>
+      <span className="psx-lock" title="Set automatically">🔒</span>
+    </div>)}
+    {lines.map((line,index)=><div className="psx-row psx-edit" key={index}>
+      <div className="psx-item">
         <select aria-label={`${title} item ${index+1}`} value={isOther(line)?'__other':String(line.label||'').toUpperCase()} onChange={event=>{const value=event.target.value;update(index,value==='__other'?{label:'',other:true}:{label:value,other:false});}}>
           <option value="">Select item</option>{items.map(item=><option key={item} value={item}>{item}</option>)}<option value="__other">OTHER (type your own)</option>
         </select>
         {isOther(line)&&<input aria-label={`${title} description ${index+1}`} value={line.label} maxLength="100" placeholder="Type description" autoFocus={Boolean(line.other)&&!line.label} onChange={event=>update(index,{label:event.target.value.toUpperCase(),other:true})}/>}
       </div>
-      <input aria-label={`${title} amount ${index+1}`} type="number" min="0" step="0.01" value={line.amount} placeholder="0.00" onChange={event=>update(index,{amount:event.target.value})}/>
-      <button type="button" aria-label={`Remove ${title} line ${index+1}`} onClick={()=>onChange(lines.filter((_,i)=>i!==index))}>Remove</button>
+      <input className="psx-amount-input" aria-label={`${title} amount ${index+1}`} type="number" min="0" step="0.01" value={line.amount} placeholder="0.00" onChange={event=>update(index,{amount:event.target.value})}/>
+      <button type="button" className="psx-remove" title="Remove line" aria-label={`Remove ${title} line ${index+1}`} onClick={()=>onChange(lines.filter((_,i)=>i!==index))}>×</button>
     </div>)}
-    {!lines.length&&<p className="hr-muted">No {title.toLowerCase()} added.</p>}
-  </div>;
+    {!lines.length&&<p className="psx-empty">{emptyText}</p>}
+  </section>;
 }
 
 export default function PayslipPanel({api,outlet,outletName,can,company,isAdmin=false}) {
@@ -70,7 +81,7 @@ export default function PayslipPanel({api,outlet,outletName,can,company,isAdmin=
   const [period,setPeriod]=useState(today().slice(0,7));
   const [rows,setRows]=useState([]),[employees,setEmployees]=useState([]);
   const [employeeId,setEmployeeId]=useState(''),[payDate,setPayDate]=useState(today());
-  const [advances,setAdvances]=useState([]),[advanceRepayments,setAdvanceRepayments]=useState({});
+  const [advances,setAdvances]=useState([]),[advanceRepayments,setAdvanceRepayments]=useState({}),[linkedAdvanceIds,setLinkedAdvanceIds]=useState([]);
   const [basicPay,setBasicPay]=useState(''),[fixedAllowance,setFixedAllowance]=useState('0.00');
   const [earnings,setEarnings]=useState([]),[deductions,setDeductions]=useState([]),[notes,setNotes]=useState('');
   const [selected,setSelected]=useState(null),[editingId,setEditingId]=useState(null);
@@ -84,7 +95,7 @@ export default function PayslipPanel({api,outlet,outletName,can,company,isAdmin=
     Promise.all([
       apiRef.current('list-payslips',{period_start:monthStart(period)}),
       apiRef.current('payslip-employees',{period_start:monthStart(period)})
-    ]).then(([p,e])=>{if(active){setRows(p.payslips||[]);setEmployees(e.employees||[]);setEmployeeId('');setBasicPay('');setFixedAllowance('0.00');setEarnings([]);setDeductions([]);setNotes('');}})
+    ]).then(([p,e])=>{if(active){setRows(p.payslips||[]);setEmployees(e.employees||[]);setEmployeeId('');setBasicPay('');setFixedAllowance('0.00');setEarnings([]);setDeductions([]);setNotes('');setAdvanceRepayments({});setLinkedAdvanceIds([]);setDraftProfileLines([]);}})
       .catch(e=>{if(active)setError(e.message);})
       .finally(()=>{if(active)setLoading(false);});
     return ()=>{active=false;};
@@ -92,28 +103,35 @@ export default function PayslipPanel({api,outlet,outletName,can,company,isAdmin=
   useEffect(()=>{
     let active=true;setAdvances([]);
     if(!employeeId){if(!editingId)setAdvanceRepayments({});return ()=>{active=false;};}
-    apiRef.current('salary-advances',{employee_id:employeeId}).then(response=>{if(active)setAdvances((response.advances||[]).filter(row=>row.status==='OPEN'&&Number(row.balance)>0));}).catch(()=>{if(active)setAdvances([]);});
+    apiRef.current('salary-advances',{employee_id:employeeId}).then(response=>{if(active)setAdvances((response.advances||[]).filter(row=>(row.status==='OPEN'&&Number(row.balance)>0)||linkedAdvanceIds.includes(String(row.id))));}).catch(()=>{if(active)setAdvances([]);});
     return ()=>{active=false;};
-  },[employeeId,outlet,editingId]);
+  },[employeeId,outlet,editingId,linkedAdvanceIds]);
   const selectedEmployee=employees.find(employee=>String(employee.id)===String(employeeId));
   const sum=lines=>lines.reduce((total,line)=>total+Number(line.amount||0),0);
+  // Staff profile deductions come from the salary profile (or from the saved draft if the profile is not loaded).
+  const [draftProfileLines,setDraftProfileLines]=useState([]);
+  const profileDeductions=(!employeeId?[]:selectedEmployee?profileLines(selectedEmployee,SALARY_DEDUCTIONS):draftProfileLines).map(line=>({...line,chip:'Staff profile'}));
+  const advanceLines=Object.entries(advanceRepayments).filter(([,value])=>Number(value)>0).map(([key,value])=>{const item=advances.find(row=>String(row.id)===key);return {label:'SALARY ADVANCE REPAYMENT',chip:item?`Advance ${showDate(item.advance_date)}`:'Salary advance',amount:value};});
+  const lockedDeductions=[...profileDeductions,...advanceLines];
+  const lockedEarnings=[{label:'BASIC SALARY',amount:basicPay||0,note:'From pay details above'},...(Number(fixedAllowance||0)>0?[{label:'FIXED ALLOWANCE',amount:fixedAllowance,note:'From pay details above'}]:[])];
+  const deductionItems=DEDUCTION_ITEMS.filter(item=>!profileDeductions.some(line=>line.label===item));
   const gross=()=>Number(basicPay||0)+Number(fixedAllowance||0)+sum(earnings);
   const advanceTotalExcept=id=>Object.entries(advanceRepayments).reduce((total,[key,value])=>total+(key===String(id)?0:Number(value||0)),0);
-  const advanceLimit=item=>Math.max(0,Math.min(Number(item.balance)||0,Math.round((gross()-sum(deductions)-advanceTotalExcept(item.id))*100)/100));
-  const net=()=>gross()-sum(deductions)-Object.values(advanceRepayments).reduce((total,value)=>total+Number(value||0),0);
-  const resetForm=()=>{setEditingId(null);setEmployeeId('');setPayDate(today());setBasicPay('');setFixedAllowance('0.00');setEarnings([]);setDeductions([]);setNotes('');setAdvanceRepayments({});};
+  const advanceLimit=item=>Math.max(0,Math.min(Number(item.balance)||0,Math.round((gross()-sum(profileDeductions)-sum(deductions)-advanceTotalExcept(item.id))*100)/100));
+  const net=()=>gross()-sum(profileDeductions)-sum(deductions)-Object.values(advanceRepayments).reduce((total,value)=>total+Number(value||0),0);
+  const resetForm=()=>{setEditingId(null);setEmployeeId('');setPayDate(today());setBasicPay('');setFixedAllowance('0.00');setEarnings([]);setDeductions([]);setNotes('');setAdvanceRepayments({});setLinkedAdvanceIds([]);setDraftProfileLines([]);};
   const editDraft=row=>{
     setSelected(row);setEditingId(row.id);setEmployeeId(String(row.employee_id));setPayDate(row.pay_date);
-    setBasicPay(String(row.basic_pay));setFixedAllowance(String(row.fixed_allowance));setEarnings(cleanLines(row.earnings||[]));setDeductions(cleanLines((row.deductions||[]).filter(line=>!String(line.label||'').startsWith('Salary advance repayment'))));setNotes(row.notes||'');
+    setBasicPay(String(row.basic_pay));setFixedAllowance(String(row.fixed_allowance));setEarnings(cleanLines(row.earnings||[]));const saved=(row.deductions||[]).filter(line=>!isAdvanceLine(line));setDraftProfileLines(cleanLines(saved.filter(isProfileDeduction)));setDeductions(cleanLines(saved.filter(line=>!isProfileDeduction(line))));setNotes(row.notes||'');
     const repayments=row.salary_advance_repayments?.length?row.salary_advance_repayments:(row.salary_advance_id&&Number(row.salary_advance_repayment)>0?[{advance_id:row.salary_advance_id,repayment:row.salary_advance_repayment}]:[]);
-    setAdvanceRepayments(Object.fromEntries(repayments.map(item=>[String(item.advance_id),String(item.repayment)])));
+    setAdvanceRepayments(Object.fromEntries(repayments.map(item=>[String(item.advance_id),String(item.repayment)])));setLinkedAdvanceIds(repayments.map(item=>String(item.advance_id)));
     window.scrollTo({top:0,behavior:'smooth'});
   };
   const save=async event=>{
     event.preventDefault();if(busy)return;setBusy(true);setError('');setNotice('');
     try {
       const payload={request_id:crypto.randomUUID(),basic_pay:basicPay,fixed_allowance:fixedAllowance,advance_repayments:Object.entries(advanceRepayments).filter(([,value])=>Number(value)>0).map(([advance_id,repayment])=>({advance_id,repayment})),
-        earnings:cleanLines(earnings),deductions:cleanLines(deductions),notes};
+        earnings:cleanLines(earnings),deductions:cleanLines([...profileDeductions,...deductions.filter(line=>!isAdvanceLine(line)&&!isProfileDeduction(line))]),notes};
       let result;
       if(editingId) result=await apiRef.current('update-payslip',{...payload,id:editingId},true);
       else {
@@ -278,21 +296,40 @@ export default function PayslipPanel({api,outlet,outletName,can,company,isAdmin=
   return <div className="hr-payslip-module">
     <div className="hr-toolbar"><PayslipField label="Pay month"><input type="month" value={period} onChange={event=>setPeriod(event.target.value)} required/></PayslipField></div>
     {error&&<div className="hr-error" role="alert">{error}</div>}<Toast message={notice} onClose={()=>setNotice('')}/>
-    {canManage&&<form className="panel hr-payslip-form" onSubmit={save}>
-      <h3>{editingId?'Edit Draft Payslip':'Create Payslip Draft'}</h3>
-      <div className="hr-form-grid">
-        <PayslipField label="Employee"><select value={employeeId} disabled={Boolean(editingId)||busy} onChange={event=>{const id=event.target.value;setEmployeeId(id);setAdvanceRepayments({});const item=employees.find(row=>String(row.id)===id);setBasicPay(item?.salary_type==='monthly'?String(item.basic_rate||''):'');setFixedAllowance(String(item?.fixed_allowance||'0.00'));setEarnings(lines=>[...allowanceLines(item),...lines.filter(line=>!ALLOWANCES.some(([,label])=>label===line.label))]);setDeductions(lines=>[...profileLines(item,SALARY_DEDUCTIONS),...lines.filter(line=>!SALARY_DEDUCTIONS.some(([,label])=>label===line.label))]);}} required><option value="">Select employee</option>{employees.map(item=><option key={item.id} value={item.id}>{item.staff_code} · {item.full_name}{!item.salary_history_id?' — no salary profile':''}</option>)}</select></PayslipField>
-        <PayslipField label="Pay date"><DateInput value={payDate} disabled={Boolean(editingId)||busy} onChange={event=>setPayDate(event.target.value)} required/></PayslipField>
-        <PayslipField label="Basic pay for this period (MYR)"><input type="number" min="0" step="0.01" value={basicPay} onChange={event=>setBasicPay(event.target.value)} required/></PayslipField>
-        <PayslipField label="Fixed allowance for this period (MYR)"><input type="number" min="0" step="0.01" value={fixedAllowance} onChange={event=>setFixedAllowance(event.target.value)} required/></PayslipField>
+    {canManage&&<form className="psx-form" onSubmit={save}>
+      <div className="psx-title"><h3>{editingId?'Edit payslip':'Create payslip'}</h3><span className="psx-badge">DRAFT</span></div>
+      <div className="psx-layout"><div className="psx-main">
+        <section className="psx-card"><div className="psx-card-head"><span className="psx-step">1</span><h4>Employee &amp; pay</h4></div>
+          <div className="psx-grid">
+            <PayslipField label="Employee"><select value={employeeId} disabled={Boolean(editingId)||busy} onChange={event=>{const id=event.target.value;setEmployeeId(id);setAdvanceRepayments({});const item=employees.find(row=>String(row.id)===id);setBasicPay(item?.salary_type==='monthly'?String(item.basic_rate||''):'');setFixedAllowance(String(item?.fixed_allowance||'0.00'));setEarnings(lines=>[...allowanceLines(item),...lines.filter(line=>!ALLOWANCES.some(([,label])=>label===line.label))]);setDeductions(lines=>lines.filter(line=>!isProfileDeduction(line)&&!isAdvanceLine(line)));}} required><option value="">Select employee</option>{employees.map(item=><option key={item.id} value={item.id}>{item.staff_code} · {item.full_name}{!item.salary_history_id?' — no salary profile':''}</option>)}</select></PayslipField>
+            <PayslipField label="Pay date"><DateInput value={payDate} disabled={Boolean(editingId)||busy} onChange={event=>setPayDate(event.target.value)} required/></PayslipField>
+            <PayslipField label="Basic pay (RM)"><input className="psx-num" type="number" min="0" step="0.01" value={basicPay} onChange={event=>setBasicPay(event.target.value)} required/></PayslipField>
+            <PayslipField label="Fixed allowance (RM)"><input className="psx-num" type="number" min="0" step="0.01" value={fixedAllowance} onChange={event=>setFixedAllowance(event.target.value)} required/></PayslipField>
+          </div></section>
+        <LinesEditor step="2" title="Earnings" addLabel="Add earning" emptyText="No additional earnings. Use “+ Add earning” for incentive, commission, overtime…" lines={earnings} onChange={setEarnings} items={EARNING_ITEMS} locked={lockedEarnings}/>
+        <LinesEditor step="3" title="Deductions" addLabel="Add deduction" emptyText={lockedDeductions.length?'No extra deductions this month. Use “+ Add deduction” for EPF, SOCSO, unpaid leave, lateness…':'No deductions. Use “+ Add deduction” to add one.'} lines={deductions} onChange={setDeductions} items={deductionItems} locked={lockedDeductions}/>
+        <section className="psx-card"><div className="psx-card-head"><span className="psx-step">4</span><h4>Salary advances</h4><span className="psx-hint">Tick to deduct this month</span></div>
+          {!employeeId?<p className="psx-empty">Select an employee to view outstanding advances.</p>:!advances.length?<p className="psx-empty">No outstanding advances for this employee.</p>:advances.map(item=>{const key=String(item.id),value=advanceRepayments[key]||'';return <div className={value?'psx-advance on':'psx-advance'} key={key}>
+            <label><input type="checkbox" checked={Boolean(value)} disabled={busy} onChange={event=>setAdvanceRepayments(current=>{const next={...current};if(event.target.checked){const limit=advanceLimit(item);if(limit>0)next[key]=String(limit);}else delete next[key];return next;})}/><span><b>Advance {showDate(item.advance_date)}</b>{item.reason?` · ${item.reason}`:''}<small>Outstanding {amount(item.balance)}</small></span></label>
+            <input type="number" min="0.01" max={advanceLimit(item)} step="0.01" value={value} disabled={!value||busy} onChange={event=>setAdvanceRepayments(current=>({...current,[key]:event.target.value}))} placeholder="—" aria-label={`Repayment for advance ${showDate(item.advance_date)}`}/>
+          </div>})}
+        </section>
+        <section className="psx-card"><div className="psx-card-head"><span className="psx-step">5</span><h4>Notes</h4></div>
+          <textarea className="psx-notes" aria-label="Notes" maxLength="1000" rows="2" placeholder="Optional note shown on the payslip" value={notes} onChange={event=>setNotes(event.target.value)}/></section>
       </div>
-      <div className="hr-advance-repayment"><strong>Salary advance repayments (MYR)</strong>{!employeeId?<p className="hr-muted">Select an employee to view outstanding advances.</p>:!advances.length?<p className="hr-muted">No outstanding advances for this employee.</p>:advances.map(item=>{const key=String(item.id),value=advanceRepayments[key]||'';return <div className="hr-payslip-advance-row" key={key}><label><input type="checkbox" checked={Boolean(value)} disabled={busy} onChange={event=>setAdvanceRepayments(current=>{const next={...current};if(event.target.checked){const limit=advanceLimit(item);if(limit>0)next[key]=String(limit);}else delete next[key];return next;})}/><span>Advance {showDate(item.advance_date)} · outstanding {amount(item.balance)} · {item.reason}</span></label><PayslipField label="Repayment"><input type="number" min="0.01" max={advanceLimit(item)} step="0.01" value={value} disabled={!value||busy} onChange={event=>setAdvanceRepayments(current=>({...current,[key]:event.target.value}))} placeholder="Enter repayment amount"/></PayslipField></div>})}</div>
-      <LinesEditor title="Additional earnings" lines={earnings} onChange={setEarnings} items={EARNING_ITEMS}/>
-      <LinesEditor title="Deductions" lines={deductions} onChange={setDeductions} items={DEDUCTION_ITEMS}/>
-      <PayslipField label="Notes"><textarea maxLength="1000" rows="2" value={notes} onChange={event=>setNotes(event.target.value)}/></PayslipField>
-      <p><strong>Estimated net pay: {amount(net())}</strong></p>
-      {net()<0&&<div className="hr-error" role="alert">Total deductions cannot exceed gross pay. Reduce one or more deduction amounts.</div>}
-      <div className="hr-form-actions"><button type="button" disabled={busy} onClick={resetForm}>Clear</button><button type="submit" className="primary" disabled={busy||net()<0}>{busy?'Saving…':editingId?'Update Draft':'Save Draft'}</button></div>
+      <aside className="psx-summary" aria-label="Payslip totals">
+        <div className="psx-sum-head"><small>NET PAY</small><b>{amount(net())}</b></div>
+        <div className="psx-sum-body">
+          <div className="psx-sum-line"><span>Gross pay</span><b>{amount(gross())}</b></div>
+          <div className="psx-sum-line neg"><span>Deductions</span><b>− {amount(sum(profileDeductions)+sum(deductions))}</b></div>
+          <div className="psx-sum-line neg"><span>Advance repayment</span><b>− {amount(sum(advanceLines))}</b></div>
+          <div className="psx-sum-line total"><span>Net pay</span><b>{amount(net())}</b></div>
+          {net()<0?<div className="psx-sum-error" role="alert">Total deductions cannot exceed gross pay. Reduce one or more deduction amounts.</div>:<div className="psx-sum-ok">✓ This is the net pay that will be printed on the payslip.</div>}
+          <button type="submit" className="psx-btn primary" disabled={busy||net()<0}>{busy?'Saving…':editingId?'Update draft':'Save draft'}</button>
+          {editingId&&selected&&<button type="button" className="psx-btn" onClick={()=>document.querySelector('.hr-payslip-paper')?.scrollIntoView({behavior:'smooth',block:'start'})}>Preview payslip</button>}
+          <button type="button" className="psx-btn link" disabled={busy} onClick={resetForm}>{editingId?'Cancel':'Clear'}</button>
+        </div>
+      </aside></div>
     </form>}
     <div className="panel hr-table-wrap"><h3>Payslips · {period}</h3>{loading?<p role="status">Loading payslips…</p>:<table className="hr-payslip-table"><thead><tr><th>Payslip</th><th>Employee</th><th>Pay date</th><th>Gross</th><th>Deductions</th><th>Net pay</th><th>Status</th><th>Actions</th></tr></thead><tbody>
       {rows.map(row=><tr key={row.id}><td>{row.payslip_no}</td><td>{row.staff_code_snapshot} · {row.full_name_snapshot}</td><td>{showDate(row.pay_date)}</td><td>{amount(row.gross_pay,row.currency_code)}</td><td>{amount(row.total_deductions,row.currency_code)}</td><td>{amount(row.net_pay,row.currency_code)}</td><td><span className={'hr-badge '+(row.status==='ISSUED'?'active':'')}>{row.status}</span></td><td><div className="hr-payslip-actions"><button type="button" disabled={busy} onClick={()=>openRow(row)}>View / Print</button>{row.status==='DRAFT'&&canManage&&<><button type="button" disabled={busy} onClick={()=>editDraft(row)}>Edit</button><button type="button" className="primary" disabled={busy} onClick={()=>issue(row)}>Issue</button></>}{row.status==='ISSUED'&&canManage&&<><button type="button" disabled={busy} onClick={()=>sharePayslip('email',row)}>Email</button><button type="button" disabled={busy} onClick={()=>sharePayslip('whatsapp',row)}>WhatsApp</button><button type="button" disabled={busy} onClick={()=>downloadPayslip(row)}>Download</button></>}{row.status!=='VOID'&&canManage&&<button type="button" disabled={busy} onClick={()=>voidPayslip(row)}>Void</button>}{isAdmin&&canManage&&row.status!=='ISSUED'&&<button type="button" className="danger" disabled={busy} onClick={()=>deletePayslip(row)}>Delete</button>}</div></td></tr>)}
