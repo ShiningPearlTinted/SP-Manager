@@ -7452,3 +7452,4 @@ button.pwa-install-button{display:inline-flex;align-items:center;justify-content
 .psx-form input,.psx-form select,.psx-form textarea,.psx-form button{font-family:inherit}
 .psx-form .psx-btn{text-align:center}
 .psx-form .psx-amt{font-size:13.5px}
+.psx-form .psx-sum-head small{color:#fff!important;opacity:.8;font-weight:600}
