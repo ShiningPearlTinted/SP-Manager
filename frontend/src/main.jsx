@@ -507,6 +507,8 @@ const load=(k,d)=>{try{const scoped=localStorage.getItem(cacheKey(k));if(scoped!
 const isDepositPayment=p=>Boolean(p?.isDeposit)||/^Deposit /i.test(String(p?.referenceNo||""));
 // Malaysian numbers are stored in several forms; wa.me needs country code and digits only.
 const whatsappNumber=raw=>{const text=String(raw||"").trim();let digits=text.replace(/\D/g,"");if(!digits)return"";if(!text.startsWith("+")){if(digits.startsWith("00"))digits=digits.slice(2);else if(digits.startsWith("0"))digits="60"+digits.slice(1);else if(!digits.startsWith("60"))digits="60"+digits}return digits.length>=10&&digits.length<=15?digits:""};
+// 60123456789 -> +60 12-345 6789 (display only).
+const formatWhatsappNumber=n=>{const d=String(n||"");if(!d.startsWith("60"))return"+"+d;const r=d.slice(2);const m=r.length===10?4:3;return r.length>=9?`+60 ${r.slice(0,2)}-${r.slice(2,2+m)} ${r.slice(2+m)}`:`+60 ${r}`};
 const receiptWhatsappText=(sale,customerName,companyName)=>{const items=sale.items||[];return[`Hi ${customerName||"Customer"},`,`Thank you for your purchase at ${companyName}.`,"",`Invoice: ${sale.no}`,`Date: ${formatInvoiceDate(sale.date)}`,...items.slice(0,20).map(i=>`${Number(i.qty||0)} x ${i.name}: ${money(Number(i.qty||0)*Number(i.price||0))}`),...(items.length>20?[`+ ${items.length-20} more item(s)`]:[]),"",`Total: ${money(sale.total)}`,`Paid: ${money(Math.min(Number(sale.paymentAmount||0),Number(sale.total||0)))}`].join("\n")};
 const warrantyUnitOf=v=>/^m/i.test(String(v||""))?"Month":"Year";
 const warrantyLabel=(count,unit)=>{const n=Math.max(1,Number(count)||1);return warrantyUnitOf(unit)==="Month"?`Warranty ${n} Month${n===1?"":"s"}`:`Warranty ${n} Year`};
@@ -2032,8 +2034,12 @@ function POS({saleProcessing,displayIdleImage,setCustomersLocal,notificationCent
   }catch(e){await showActionMessage("Save as PDF",e.message||"The invoice PDF could not be created.")}
   finally{setReceiptSaving(false)}
  };
- const whatsappReceipt=async sale=>{
-  if(!sale?.dbId||sale.offlinePending){await showActionMessage("Share Document","This sale has not reached the database yet. Use Save as PDF for now.");return}
+ // direct=true: skip the share menu, download the PDF and open the chat with the customer's own number.
+ // direct=false (Share document): share menu, or WhatsApp without a number so any contact can be chosen.
+ const whatsappReceipt=async(sale,direct=false)=>{
+  const title0=direct?"WhatsApp":"Share Document";
+  if(!sale?.dbId||sale.offlinePending){await showActionMessage(title0,"This sale has not reached the database yet. Use Save as PDF for now.");return}
+  const waNumber=direct?receiptWhatsapp:"";
   const text=receiptWhatsappText(sale,receiptCustomer?.name,company?.name||"Shining Pearl Tinted");
   setReceiptSharing(true);
   try{
@@ -2044,7 +2050,7 @@ function POS({saleProcessing,displayIdleImage,setCustomersLocal,notificationCent
    const file=new File([bytes],data.filename||`Invoice-${sale.no}.pdf`,{type:"application/pdf"});
    const title=`Invoice ${sale.no}`;
    const shareData=navigator.canShare?.({files:[file],text,title})?{files:[file],text,title}:navigator.canShare?.({files:[file],title})?{files:[file],title}:null;
-   if(shareData){
+   if(shareData&&!direct){
     try{await navigator.share(shareData);return}
     catch(e){
      if(e?.name==="AbortError")return;
@@ -2057,9 +2063,9 @@ function POS({saleProcessing,displayIdleImage,setCustomersLocal,notificationCent
     }
    }
    const url=URL.createObjectURL(file);const link=document.createElement("a");link.href=url;link.download=file.name;document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);
-   await showActionMessage("Share Document",`${file.name} was downloaded. Press OK to open WhatsApp${receiptWhatsapp?"":", choose the customer"} and attach the PDF.`);
-   window.open(`https://wa.me/${receiptWhatsapp}?text=${encodeURIComponent(text)}`,"_blank","noopener");
-  }catch(e){await showActionMessage("Share Document",e?.message||"The invoice PDF could not be created.")}
+   await showActionMessage(title0,waNumber?`${file.name} was downloaded. Press OK to open the WhatsApp chat with ${receiptCustomer?.name||"the customer"} (${formatWhatsappNumber(waNumber)}) and attach the PDF.`:`${file.name} was downloaded. Press OK to open WhatsApp, choose the customer and attach the PDF.`);
+   window.open(`https://wa.me/${waNumber}?text=${encodeURIComponent(text)}`,"_blank","noopener");
+  }catch(e){await showActionMessage(title0,e?.message||"The invoice PDF could not be created.")}
   finally{setReceiptSharing(false)}
  };
  const finishPayment=async()=>{
@@ -2243,7 +2249,7 @@ function POS({saleProcessing,displayIdleImage,setCustomersLocal,notificationCent
   {quantityScreen&&<div className="ar-modal-backdrop quantity-modal-backdrop" onMouseDown={()=>setQuantityScreen(false)}><div className="ar-modal quantity-modal" onMouseDown={e=>e.stopPropagation()}><div className="ar-modal-head quantity-modal-head"><div><h3>Change quantity</h3></div><button type="button" onClick={()=>setQuantityScreen(false)}>×</button></div><div className="quantity-modal-body"><label>Quantity<input autoFocus type="number" min="1" step="1" value={quantityValue} onChange={e=>setQuantityValue(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"){const n=Number(quantityValue);if(n>0){const i=cart.find(x=>(x.lineId||x.id)===selectedLineId||x.productId===selectedLineId);if(i){changeQty(i.lineId||i.id,n-i.qty)}else{setNextQuantity(n)}setQuantityScreen(false)}}if(e.key==="Escape")setQuantityScreen(false)}} /></label></div><div className="modal-actions quantity-modal-actions"><button type="button" className="secondary" onClick={()=>setQuantityScreen(false)}>Cancel</button><button type="button" onClick={()=>{const n=Number(quantityValue);if(n>0){const i=cart.find(x=>(x.lineId||x.id)===selectedLineId||x.productId===selectedLineId);if(i){changeQty(i.lineId||i.id,n-i.qty)}else{setNextQuantity(n)}setQuantityScreen(false)}}}>OK</button></div></div></div>}
   {noticeLocal&&<div className="ar-local-notice" onClick={()=>setNoticeLocal("")}>{noticeLocal}</div>}
   {roundNotice&&<div className="ar-round-notice" role="alert"><span className="ar-round-notice-icon">i</span><span>No items on order.<br/>Repeat round can be done only if the round exists.</span><button aria-label="Close" onClick={()=>setRoundNotice(false)}>×</button></div>}
-  {lastSale&&<div className="receipt-modal-backdrop"><div className="receipt-modal receipt-choice-modal"><div className="receipt-change"><span>💵 Change:</span><b>{money(lastSale.change||0)}</b></div><h2>How would the customer like their receipt?</h2><div className="receipt-choice-grid">{lastSale.receiptAllowed!==false&&<button onClick={()=>printReceipt(lastSale)}>▤<span>Print receipt</span></button>}<button onClick={()=>{const c=customers.find(x=>String(x.id)===String(lastSale?.customerId))||null;printInvoice({...lastSale,customerId:c?.id||lastSale?.customerId,customerName:c?.name||lastSale?.customerName,customer:c||lastSale?.customer},company,customers,settings)}}>▣<span>Print invoice</span></button><button onClick={()=>emailReceipt(lastSale)}>✉<span>Send email</span></button><button className="receipt-whatsapp" disabled={receiptSharing} onClick={()=>whatsappReceipt(lastSale)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 0 0-7.7 13.6L3 21l4.5-1.2A9 9 0 1 0 12 3Z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"/><path d="M8.8 8c-.5 2.6 3.2 7 6.4 7.3.8 0 1.5-.8 1.5-1.6l-2-1-.9.8c-1.1-.5-2-1.4-2.5-2.5l.8-.9-1-2c-.8 0-1.6.6-1.8 0Z" fill="currentColor"/></svg><span>{receiptSharing?"Preparing PDF…":receiptWhatsapp?"WhatsApp":"Share document"}</span></button><button onClick={()=>savePdfReceipt(lastSale)} disabled={receiptSaving} aria-busy={receiptSaving}>⌁<span>{receiptSaving?"Preparing PDF…":"Save as PDF"}</span></button><button onClick={()=>setNoteBox({sale:lastSale,note:lastSale.note||"",internalNote:lastSale.internalNote||""})}>✎<span>Add notes</span></button></div><div className="receipt-done-row"><button onClick={closeLastSale}>Done</button></div></div></div>}
+  {lastSale&&<div className="receipt-modal-backdrop"><div className="receipt-modal receipt-choice-modal"><div className="receipt-change"><span>💵 Change:</span><b>{money(lastSale.change||0)}</b></div><h2>How would the customer like their receipt?</h2><div className="receipt-choice-grid">{lastSale.receiptAllowed!==false&&<button onClick={()=>printReceipt(lastSale)}>▤<span>Print receipt</span></button>}<button onClick={()=>{const c=customers.find(x=>String(x.id)===String(lastSale?.customerId))||null;printInvoice({...lastSale,customerId:c?.id||lastSale?.customerId,customerName:c?.name||lastSale?.customerName,customer:c||lastSale?.customer},company,customers,settings)}}>▣<span>Print invoice</span></button><button onClick={()=>emailReceipt(lastSale)}>✉<span>Send email</span></button>{receiptWhatsapp?<div className="receipt-wa-tile"><button className="receipt-whatsapp receipt-wa-direct" disabled={receiptSharing} onClick={()=>whatsappReceipt(lastSale,true)} title={`Open WhatsApp chat with ${formatWhatsappNumber(receiptWhatsapp)}`}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 0 0-7.7 13.6L3 21l4.5-1.2A9 9 0 1 0 12 3Z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"/><path d="M8.8 8c-.5 2.6 3.2 7 6.4 7.3.8 0 1.5-.8 1.5-1.6l-2-1-.9.8c-1.1-.5-2-1.4-2.5-2.5l.8-.9-1-2c-.8 0-1.6.6-1.8 0Z" fill="currentColor"/></svg><span>{receiptSharing?"Preparing PDF…":"WhatsApp customer"}</span><small>{receiptCustomer?.name?`${receiptCustomer.name} · `:""}{formatWhatsappNumber(receiptWhatsapp)}</small></button><button type="button" className="receipt-wa-alt" disabled={receiptSharing} onClick={()=>whatsappReceipt(lastSale,false)}>Wrong number? Share document</button></div>:<button className="receipt-whatsapp" disabled={receiptSharing} onClick={()=>whatsappReceipt(lastSale,false)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 0 0-7.7 13.6L3 21l4.5-1.2A9 9 0 1 0 12 3Z" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"/><path d="M8.8 8c-.5 2.6 3.2 7 6.4 7.3.8 0 1.5-.8 1.5-1.6l-2-1-.9.8c-1.1-.5-2-1.4-2.5-2.5l.8-.9-1-2c-.8 0-1.6.6-1.8 0Z" fill="currentColor"/></svg><span>{receiptSharing?"Preparing PDF…":"Share document"}</span></button>}<button onClick={()=>savePdfReceipt(lastSale)} disabled={receiptSaving} aria-busy={receiptSaving}>⌁<span>{receiptSaving?"Preparing PDF…":"Save as PDF"}</span></button><button onClick={()=>setNoteBox({sale:lastSale,note:lastSale.note||"",internalNote:lastSale.internalNote||""})}>✎<span>Add notes</span></button></div><div className="receipt-done-row"><button onClick={closeLastSale}>Done</button></div></div></div>}
  </section>
 }
 
