@@ -2200,8 +2200,10 @@ function POS({saleProcessing,displayIdleImage,setCustomersLocal,notificationCent
      if(label==='Payment'||label==='F10 Payment'){startPayment();return}
      const paymentLabel=label.replace(/^F12 /,'');const pt=enabledPayments.find(x=>x.name===paymentLabel);if(pt)quickPay(pt);
    }}><span className={ic==='PAYMENT_ICON'?'ar-payment-icon-wrap':''}>{ic==='PAYMENT_ICON'?paymentIcon(label.replace(/^F12 /,'')):ic}</span><b>{label==='Save sale'?'F9 Save sale':label==='Payment'?'F10 Payment':label==='Cash'?'F12 Cash':label}</b>{label==='Save sale'&&unsavedCount>0&&<i className="ar-unsaved-badge" aria-label={unsavedCount+" unsaved item(s)"}>{unsavedCount}</i>}</button>)}
-   <div className="ar-pos-notification-slot">{notificationCenter}</div><button className="ar-menu-btn" onClick={()=>setMenuOpen(!menuOpen)}>☰</button>
+   {!posScreen.phone&&<div className="ar-pos-notification-slot">{notificationCenter}</div>}<button className="ar-menu-btn" onClick={()=>setMenuOpen(!menuOpen)}>☰</button>
   </div>
+  {/* Phone: the bell is pinned to the screen edge. iOS Safari clips fixed elements inside the scrolling button strip, so it sits outside the strip there. */}
+  {posScreen.phone&&<div className="ar-pos-notification-slot">{notificationCenter}</div>}
   <div className="ar-main" ref={posMainRef}>
    <div className="ar-order-panel">
     <div className="ar-order-tools"><button onClick={()=>{if(saleLocked){setNoticeLocal("Sale is locked. Unlock the sale before deleting items.");return}const i=cart.find(x=>(x.lineId||x.id)===selectedLineId||x.productId===selectedLineId);if(i)changeQty(i.lineId||i.id,-i.qty)}}>× Delete</button><button onClick={()=>{if(saleLocked){setNoticeLocal("Sale is locked. Unlock the sale before changing quantity.");return}const i=cart.find(x=>(x.lineId||x.id)===selectedLineId||x.productId===selectedLineId);setQuantityValue(String(i?.qty||nextQuantity||1));if(i)setSelectedLineId(i.lineId||i.id);setQuantityScreen(true)}}>Quantity</button></div>
