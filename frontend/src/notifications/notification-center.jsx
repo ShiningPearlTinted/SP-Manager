@@ -83,7 +83,8 @@ export default function NotificationCenter({base,headers,user,outletId,online}){
  const markAll=async()=>{try{await request('read-all',{},'POST');const stamp=new Date().toISOString();const next=items.map(item=>({...item,read_at:item.read_at||stamp}));setItems(next);setUnread(0);try{localStorage.setItem(cacheKey,JSON.stringify(next))}catch{}}catch{}};
  const openBooking=item=>{
   const reference=item.data?.reference;if(!reference)return;
-  const url=new URL(window.location.href);url.hash='booking?reference='+encodeURIComponent(reference)+'&outlet='+encodeURIComponent(item.data?.outlet_id||outletId);
+  const url=new URL(window.location.href);const date=/^\d{4}-\d{2}-\d{2}$/.test(String(item.data?.date||''))?'date='+item.data.date+'&':'';
+  url.hash='booking?'+date+'reference='+encodeURIComponent(reference)+'&outlet='+encodeURIComponent(item.data?.outlet_id||outletId);
   window.__spLeaveOk=true;window.location.assign(url.href);window.location.reload();
  };
  const statusText=inboxError?'Inbox unavailable':!online?'Offline':!available?'Push not configured':permission==='denied'?'Permission blocked':subscribed?'Push enabled':'Push disabled';

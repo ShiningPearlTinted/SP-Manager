@@ -55,7 +55,9 @@ self.addEventListener("push", event => {
     const title = String(payload.title || "SP-Manager");
     const reference = /^[A-Za-z0-9-]{8,32}$/.test(String(payload.data?.reference || "")) ? String(payload.data.reference) : "";
     const outlet = /^[1-9][0-9]{0,17}$/.test(String(payload.data?.outlet_id || "")) ? String(payload.data.outlet_id) : "";
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(String(payload.data?.date || "")) ? String(payload.data.date) : "";
     const query = new URLSearchParams();
+    if (date) query.set("date", date);
     if (reference) query.set("reference", reference);
     if (outlet) query.set("outlet", outlet);
     const url = new URL(self.registration.scope);
