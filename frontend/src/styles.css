@@ -7479,7 +7479,12 @@ button.pwa-install-button{display:inline-flex;align-items:center;justify-content
 .rm-modal .group-editor-actions{position:sticky;bottom:0}
 .rm-modal .group-editor-actions .rm-archive{margin-right:auto;color:#b51f35}
 @media(max-width:560px){.rm-modal .group-editor-grid{grid-template-columns:1fr}}
-.rm-modal .group-image-field{grid-column:1/-1}
+.rm-modal{width:min(640px,calc(100vw - 32px))}
+.rm-modal .rm-wide{grid-column:1/-1}
+.rm-field{display:flex;flex-direction:column;gap:7px;min-width:0}
+.rm-label{font-size:var(--mg-label-size,12px);line-height:1.4;font-weight:500;color:var(--mg-ink,#344054)}
+.rm-modal .rm-pills{flex-wrap:nowrap;gap:6px}
+.rm-modal .rm-pills button{flex:1 1 0;min-width:0;height:38px;padding:0;border-radius:9px;font-size:13px;font-weight:600;white-space:nowrap}
 .rm-link{border:0;background:none;color:#5b6b7c;font-size:12px;text-decoration:underline;cursor:pointer;padding:0}
 .wa-details .rm-wide{grid-column:1/-1}
 .rm-viewer{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;background:#0d1117;color:#e8edf2}
@@ -7497,3 +7502,4 @@ button.pwa-install-button{display:inline-flex;align-items:center;justify-content
 .rm-viewer-prev{left:10px}.rm-viewer-next{right:10px}
 .rm-viewer-strip{display:flex;gap:8px;padding:10px 14px;padding-bottom:max(10px,env(safe-area-inset-bottom));overflow-x:auto;background:#11161c;border-top:1px solid #2a313a}
 @media(max-width:700px){.rm-viewer-tools span{display:none}.rm-viewer-prev,.rm-viewer-next{display:none}}
+.app .rm-page .rm-file .rm-file-remove.rm-file-remove.rm-file-remove{width:22px!important;height:22px!important;min-width:0!important;min-height:0!important;padding:0!important;border-radius:50%!important;font-size:14px!important;line-height:1!important;display:grid;place-items:center;box-shadow:0 1px 3px #0002}

@@ -77,7 +77,7 @@ function Viewer({files,start,loadFile,onClose}){
 }
 
 function DaysPicker({value,onChange}){
- return <div className="rm-pills" role="group" aria-label="Remind before">{DAY_OPTIONS.map(d=>{const on=value.includes(d);return <button type="button" key={d} className={on?'on':''} aria-pressed={on} onClick={()=>onChange(on?value.filter(x=>x!==d):[...value,d].sort((a,b)=>b-a))}>{d} {d===1?'day':'days'}</button>;})}</div>;
+ return <div className="rm-pills" role="group" aria-label="Remind before">{DAY_OPTIONS.map(d=>{const on=value.includes(d);return <button type="button" key={d} className={on?'on':''} aria-pressed={on} aria-label={d+(d===1?' day':' days')+' before'} onClick={()=>onChange(on?value.filter(x=>x!==d):[...value,d].sort((a,b)=>b-a))}>{d}</button>;})}</div>;
 }
 
 function FilePicker({queued,setQueued,existing,limits,onRemoveExisting,onOpenExisting}){
@@ -89,7 +89,7 @@ function FilePicker({queued,setQueued,existing,limits,onRemoveExisting,onOpenExi
    if(f.size>limits.bytes){setError(f.name+': larger than '+Math.round(limits.bytes/1048576)+' MB.');continue;}
    next.push({key:Math.random().toString(36).slice(2),file:f,url:f.type.startsWith('image/')?URL.createObjectURL(f):''});}
   setQueued(next);};
- return <div className="group-image-field"><span>Photos / PDF</span>
+ return <div className="rm-field rm-wide"><span className="rm-label">Photos / PDF</span>
   <div className="rm-files">
    {(existing||[]).map((f,i)=><FileTile key={f.id} file={f} onOpen={()=>onOpenExisting(i)} onRemove={onRemoveExisting?()=>onRemoveExisting(f):null}/>)}
    {queued.map(q=><span className="rm-file" key={q.key}><span className="rm-file-open">{q.url?<img src={q.url} alt=""/>:<i className="rm-doc" aria-hidden="true"/>}{q.file.type==='application/pdf'&&<em>PDF</em>}</span><button type="button" className="rm-file-remove" aria-label={'Remove '+q.file.name} onClick={()=>setQueued(queued.filter(x=>x.key!==q.key))}>×</button></span>)}
@@ -174,14 +174,14 @@ export default function Reminders({request,canManage,focusId=0,defaultOutletId})
   {form&&<div className="modal-backdrop" onMouseDown={()=>!busy&&setForm(null)}><form className="modal group-editor-modal rm-modal" onSubmit={save} onMouseDown={e=>e.stopPropagation()}>
    <div className="modal-head"><div><span className="eyebrow">REMINDERS</span><h3>{form.id?'Edit reminder':'New reminder'}</h3></div><button type="button" className="iconbtn" aria-label="Close" onClick={()=>setForm(null)}>×</button></div>
    <div className="group-editor-grid">
-    <label>Title<input autoFocus required maxLength={150} value={form.title} onChange={e=>setForm({...form,title:e.target.value})} placeholder="e.g. Business Licence"/></label>
+    <label className="rm-wide">Title<input autoFocus required maxLength={150} value={form.title} onChange={e=>setForm({...form,title:e.target.value})} placeholder="e.g. Business Licence"/></label>
     <label>Category<select value={form.category} onChange={e=>setForm({...form,category:e.target.value})}>{categories.map(c=><option key={c}>{c}</option>)}</select></label>
     <label>Outlet<select value={form.outlet_id} onChange={e=>setForm({...form,outlet_id:Number(e.target.value)})}>{outlets.map(o=><option key={o.id} value={o.id}>{o.name}</option>)}</select></label>
     <label>Reference no.<input maxLength={80} value={form.reference_no} onChange={e=>setForm({...form,reference_no:e.target.value})} placeholder="Optional"/></label>
     <label>Expiry date<input type="date" required value={form.expiry_date} onChange={e=>setForm({...form,expiry_date:e.target.value})}/></label>
-    <label>Remind before<DaysPicker value={form.remind_days} onChange={v=>setForm({...form,remind_days:v})}/></label>
+    <div className="rm-field rm-wide"><span className="rm-label">Remind before (days)</span><DaysPicker value={form.remind_days} onChange={v=>setForm({...form,remind_days:v})}/></div>
+    <label className="rm-wide">Notes<input maxLength={500} value={form.notes} onChange={e=>setForm({...form,notes:e.target.value})} placeholder="Optional"/></label>
     <FilePicker queued={queued} setQueued={setQueued} existing={form.files} limits={limits} onRemoveExisting={form.id?removeFile:null} onOpenExisting={n=>setViewer({files:form.files,start:n})}/>
-    <label>Notes<input maxLength={500} value={form.notes} onChange={e=>setForm({...form,notes:e.target.value})} placeholder="Optional"/></label>
    </div>
    {formError&&<p className="rm-error" role="alert">{formError}</p>}
    <div className="group-editor-actions">{form.id&&<button type="button" className="secondary rm-archive" disabled={busy} onClick={()=>{if(window.confirm('Archive this reminder? It stops sending notifications.'))act('archive',form);}}>Archive</button>}<button type="button" className="secondary" onClick={()=>setForm(null)}>Cancel</button><button type="submit" disabled={busy}>{busy?'Saving…':'✓ Save reminder'}</button></div>
@@ -192,7 +192,7 @@ export default function Reminders({request,canManage,focusId=0,defaultOutletId})
    <div className="group-editor-grid">
     <label>Current expiry<input value={fmtDate(renew.item.expiry_date)} disabled/></label>
     <label>New expiry date<input type="date" required autoFocus min={renew.item.expiry_date} value={renew.expiry_date} onChange={e=>setRenew({...renew,expiry_date:e.target.value})}/></label>
-    <label>Reference no.<input maxLength={80} value={renew.reference_no} onChange={e=>setRenew({...renew,reference_no:e.target.value})}/></label>
+    <label className="rm-wide">Reference no.<input maxLength={80} value={renew.reference_no} onChange={e=>setRenew({...renew,reference_no:e.target.value})}/></label>
     <FilePicker queued={queued} setQueued={setQueued} existing={[]} limits={{...limits,files:Math.max(0,limits.files-renew.item.files.length)}} onOpenExisting={()=>{}}/>
    </div>
    {formError&&<p className="rm-error" role="alert">{formError}</p>}
