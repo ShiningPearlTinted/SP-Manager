@@ -7456,6 +7456,10 @@ button.pwa-install-button{display:inline-flex;align-items:center;justify-content
 .hr-sign-plus{color:#1f7a45;font-weight:700}.hr-sign-minus{color:#c0392b;font-weight:700}
 
 /* ===== Reminders (uses the Warranty page classes; only additions below) ===== */
+.wa-page.rm-page{max-width:none;margin:0;padding:4px 18px 32px}
+.rm-page .wa-search{max-width:none}
+.rm-page .wa-search input{flex:1;min-width:0;width:auto}
+@media(max-width:700px){.wa-page.rm-page{padding:0 0 24px}}
 .rm-page .wa-card{scroll-margin-top:90px}
 .rm-files{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .rm-card-files{padding:0 16px 12px}
