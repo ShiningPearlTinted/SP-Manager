@@ -76,3 +76,35 @@ export function bookingEmailTarget(hash=window.location.hash){
  const p=new URLSearchParams(query),date=p.get('date')||'',reference=p.get('reference')||'',outlet=p.get('outlet')||'';
  return {date:/^\d{4}-\d{2}-\d{2}$/.test(date)?date:'',reference:/^[A-Za-z0-9-]{8,32}$/.test(reference)?reference:'',outlet:/^[1-9]\d*$/.test(outlet)?outlet:''};
 }
+
+// Reminders: JSON actions, multipart file upload and authenticated file download (files are never public links).
+export function createRemindersRequest({base,headers}){
+ // base may be a function, so a changed API address is used without recreating the helper.
+ const endpointOf=()=>endpointFor(typeof base==='function'?base():base,'reminders.php');
+ const read=async(response,label)=>{expireSessionOn401(response);const result=await response.json().catch(()=>null);if(!response.ok||result?.ok!==true)throw failure(result?.error||label+' failed (HTTP '+response.status+').',response.status);return result};
+ const request=async(action,payload={},write=false)=>{
+  const query=new URLSearchParams({action});if(!write)addNonEmpty(query,payload);
+  const response=await fetch(endpointOf()+'?'+query,{method:write?'POST':'GET',cache:'no-store',headers:headers({'Content-Type':'application/json'}),...(write?{body:JSON.stringify({action,...payload})}:{})});
+  return read(response,'Reminder request');
+ };
+ request.upload=async(reminderId,file,thumb)=>{
+  const form=new FormData();form.append('action','upload');form.append('reminder_id',String(reminderId));form.append('file',file,file.name);if(thumb)form.append('thumb',thumb);
+  const response=await fetch(endpointOf()+'?action=upload',{method:'POST',cache:'no-store',headers:headers({}),body:form});
+  return read(response,'Upload');
+ };
+ request.file=async(fileId)=>{
+  const response=await fetch(endpointOf()+'?action=file&id='+encodeURIComponent(fileId),{method:'GET',cache:'no-store',headers:headers({})});
+  expireSessionOn401(response);
+  if(!response.ok){const result=await response.json().catch(()=>null);throw failure(result?.error||'The file could not be opened (HTTP '+response.status+').',response.status);}
+  return response.blob();
+ };
+ return request;
+}
+
+// "#reminders?id=12" from a reminder notification.
+export function reminderTarget(hash=window.location.hash){
+ const [route,query='']=String(hash).replace(/^#/,'').split('?');
+ if(route!=='reminders')return null;
+ const id=new URLSearchParams(query).get('id')||'';
+ return {id:/^[1-9]\d{0,17}$/.test(id)?Number(id):0};
+}

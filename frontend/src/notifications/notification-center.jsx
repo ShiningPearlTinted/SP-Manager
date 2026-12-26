@@ -82,6 +82,9 @@ export default function NotificationCenter({base,headers,user,outletId,online}){
  const markRead=async item=>{if(item.read_at)return;try{await request('read',{id:item.id},'POST');const next=items.map(row=>row.id===item.id?{...row,read_at:new Date().toISOString()}:row);setItems(next);setUnread(value=>Math.max(0,value-1));try{localStorage.setItem(cacheKey,JSON.stringify(next))}catch{}}catch{}};
  const markAll=async()=>{try{await request('read-all',{},'POST');const stamp=new Date().toISOString();const next=items.map(item=>({...item,read_at:item.read_at||stamp}));setItems(next);setUnread(0);try{localStorage.setItem(cacheKey,JSON.stringify(next))}catch{}}catch{}};
  const openBooking=item=>{
+  // Reminder notifications open the reminder; booking notifications open the booking list.
+  const reminderId=Number(item.data?.reminder_id||0);
+  if(reminderId>0){const url=new URL(window.location.href);url.hash='reminders?id='+reminderId;window.__spLeaveOk=true;window.location.assign(url.href);window.location.reload();return;}
   const reference=item.data?.reference;if(!reference)return;
   const url=new URL(window.location.href);const date=/^\d{4}-\d{2}-\d{2}$/.test(String(item.data?.date||''))?'date='+item.data.date+'&':'';
   url.hash='booking?'+date+'reference='+encodeURIComponent(reference)+'&outlet='+encodeURIComponent(item.data?.outlet_id||outletId);
@@ -97,6 +100,6 @@ export default function NotificationCenter({base,headers,user,outletId,online}){
    <div className="spn-list-head"><span>{unread} unread</span>{unread>0&&<button type="button" onClick={markAll}>Mark all read</button>}</div>
    <div className="spn-list">{items.length?items.map(item=><button type="button" className={'spn-item'+(!item.read_at?' is-unread':'')} key={item.id} onClick={async()=>{await markRead(item);setOpen(false);openBooking(item)}}><span className="spn-item-dot"/><span><b>{item.title}</b><small>{item.body}</small><time>{new Date(item.created_at.replace(' ','T')+'+08:00').toLocaleString('en-GB')}</time></span></button>):<p className="spn-empty">No notifications</p>}</div>
   </section>}
-  {toast&&<div className="spn-toast" role="status" aria-live="polite"><button type="button" aria-label="Dismiss notification" onClick={()=>setToast(null)}>×</button><b>{toast.title}</b><span>{toast.body}</span>{toast.data?.reference&&<button type="button" className="spn-toast-link" onClick={async()=>{await markRead(toast);openBooking(toast)}}>View booking</button>}</div>}
+  {toast&&<div className="spn-toast" role="status" aria-live="polite"><button type="button" aria-label="Dismiss notification" onClick={()=>setToast(null)}>×</button><b>{toast.title}</b><span>{toast.body}</span>{(toast.data?.reference||toast.data?.reminder_id)&&<button type="button" className="spn-toast-link" onClick={async()=>{await markRead(toast);openBooking(toast)}}>{toast.data?.reminder_id?'View reminder':'View booking'}</button>}</div>}
  </div>
 }

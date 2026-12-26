@@ -61,10 +61,12 @@ self.addEventListener("push", event => {
     if (reference) query.set("reference", reference);
     if (outlet) query.set("outlet", outlet);
     const url = new URL(self.registration.scope);
-    if (reference) url.hash = "booking?" + query.toString();
+    const reminder = payload.data?.type === "reminder" && /^[1-9][0-9]{0,17}$/.test(String(payload.data?.reminder_id || "")) ? String(payload.data.reminder_id) : "";
+    if (reminder) url.hash = "reminders?id=" + reminder;
+    else if (reference) url.hash = "booking?" + query.toString();
     await self.registration.showNotification(title, {
       body: String(payload.body || "A new booking is waiting for your outlet."),
-      tag: String(payload.tag || (reference ? "sp-booking-" + reference : "sp-notification")),
+      tag: String(payload.tag || (reminder ? "sp-reminder-" + reminder : reference ? "sp-booking-" + reference : "sp-notification")),
       data: {url: url.href}
     });
     const clients = await self.clients.matchAll({type: "window", includeUncontrolled: true});
