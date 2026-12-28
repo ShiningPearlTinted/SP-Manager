@@ -12,6 +12,9 @@ const longSpan=n=>{const y=Math.floor(n/365),m=Math.floor(n%365/30);if(y)return 
 const fileSize=n=>n>=1048576?(n/1048576).toFixed(1)+' MB':Math.max(1,Math.round(n/1024))+' KB';
 const newRequestId=()=>'rm-'+(crypto.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2));
 const isPdf=f=>f?.mime==='application/pdf';
+// Phones/tablets (and browsers without a built-in PDF viewer) cannot show a PDF inside the page:
+// Chrome on Android shows its own "Open" box there, which does not work for private files. Those get our own Open button.
+const inlinePdf=()=>{try{return navigator.pdfViewerEnabled!==false&&!window.matchMedia('(pointer:coarse)').matches&&!/Android|iPhone|iPad|iPod/i.test(navigator.userAgent);}catch{return false;}};
 
 function Ring({item}){
  const d=item.days_left;
@@ -56,19 +59,20 @@ function Viewer({files,start,loadFile,onClose}){
   if(p.length===2&&g.dist){setZ(g.zoom*Math.hypot(p[0].x-p[1].x,p[0].y-p[1].y)/g.dist);}else if(p.length===1&&zoom>1&&g.pan){setPan({x:g.pan.x+e.clientX-g.x,y:g.pan.y+e.clientY-g.y});}};
  const up=e=>{pointers.current.delete(e.pointerId);const s=swipe.current;if(pointers.current.size===0&&s&&zoom===1&&files.length>1){const dx=e.clientX-s.x;if(Math.abs(dx)>60)go(dx<0?1:-1);}if(pointers.current.size===0){gesture.current=null;swipe.current=null;}};
  const url=file?urls[file.id]:'';
+ const [showInline]=useState(inlinePdf);
  const download=()=>{if(!url)return;const a=document.createElement('a');a.href=url;a.download=file.name;document.body.appendChild(a);a.click();a.remove();};
  return <div className="rm-viewer" role="dialog" aria-modal="true" aria-label="File viewer">
   <div className="rm-viewer-bar">
    <div className="rm-viewer-name"><b>{file?.name}</b><small>{index+1} / {files.length} · {fileSize(file?.size||0)}</small></div>
    <div className="rm-viewer-tools">
     {!isPdf(file)&&<><button type="button" aria-label="Zoom out" onClick={()=>setZ(zoom/1.4)}>−</button><span>{Math.round(zoom*100)}%</span><button type="button" aria-label="Zoom in" onClick={()=>setZ(zoom*1.4)}>+</button><button type="button" onClick={()=>{setZ(1);setRotate(0);}}>Fit</button><button type="button" aria-label="Rotate" onClick={()=>setRotate(r=>(r+90)%360)}>⟳</button></>}
-    {isPdf(file)&&url&&<a href={url} target="_blank" rel="noopener">Open</a>}
+    {isPdf(file)&&url&&showInline&&<a href={url} target="_blank" rel="noopener">Open</a>}
     <button type="button" onClick={download} disabled={!url}>Download</button>
     <button type="button" aria-label="Close" onClick={onClose}>✕</button>
    </div>
   </div>
   <div className="rm-viewer-stage" onWheel={e=>{if(!isPdf(file))setZ(zoom*(e.deltaY<0?1.15:1/1.15));}} onPointerDown={isPdf(file)?undefined:down} onPointerMove={isPdf(file)?undefined:move} onPointerUp={isPdf(file)?undefined:up} onPointerCancel={isPdf(file)?undefined:up}>
-   {error?<p className="rm-viewer-msg">{error}</p>:!url?<p className="rm-viewer-msg">Loading…</p>:isPdf(file)?<iframe title={file.name} src={url}/>:
+   {error?<p className="rm-viewer-msg">{error}</p>:!url?<p className="rm-viewer-msg">Loading…</p>:isPdf(file)?(showInline?<iframe title={file.name} src={url}/>:<div className="rm-pdf-card"><i className="rm-doc rm-doc-lg" aria-hidden="true"/><b>{file.name}</b><small>PDF · {fileSize(file.size||0)}</small><a className="rm-pdf-open" href={url} target="_blank" rel="noopener">Open PDF</a></div>):
     <img src={url} alt={file.name} draggable="false" style={{transform:`translate(${pan.x}px,${pan.y}px) scale(${zoom}) rotate(${rotate}deg)`}}/>}
    {files.length>1&&<><button type="button" className="rm-viewer-prev" aria-label="Previous file" onClick={()=>go(-1)}>‹</button><button type="button" className="rm-viewer-next" aria-label="Next file" onClick={()=>go(1)}>›</button></>}
   </div>

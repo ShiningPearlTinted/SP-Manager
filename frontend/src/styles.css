@@ -7512,3 +7512,10 @@ button.pwa-install-button{display:inline-flex;align-items:center;justify-content
 .app .rm-confirm .rm-confirm-actions .sp-messagebox-ok.rm-confirm-danger{background:#c8102e;box-shadow:0 5px 15px rgba(200,16,46,.22)}
 .app .rm-confirm .rm-confirm-actions .sp-messagebox-ok.rm-confirm-danger:hover{background:#a50d26}
 @media(max-width:700px){.app .rm-confirm .sp-messagebox-actions.rm-confirm-actions{display:flex!important;flex-direction:row!important;flex-wrap:nowrap!important;gap:10px}.app .rm-confirm .rm-confirm-actions>button{flex:1 1 0!important;width:auto!important;min-width:0!important;margin:0!important}}
+.rm-pdf-card{display:flex;flex-direction:column;align-items:center;gap:10px;padding:28px 24px;max-width:340px;text-align:center;color:#e8edf2}
+.rm-pdf-card b{font-size:15px;word-break:break-word}
+.rm-pdf-card small{color:#8b96a3;font-size:12px}
+.rm-doc.rm-doc-lg{width:64px;height:82px;margin-bottom:6px}
+.rm-doc.rm-doc-lg:before{left:10px;right:10px;top:14px;height:6px;box-shadow:0 14px #d8cfb6,0 26px #d8cfb6,0 38px #d8cfb6}
+.rm-pdf-open{margin-top:8px;display:inline-flex;align-items:center;justify-content:center;min-width:200px;height:48px;padding:0 24px;border-radius:12px;background:#159bd4;color:#fff!important;font-size:15px;font-weight:700;text-decoration:none}
+.rm-pdf-open:active{background:#0e88bd}
