@@ -123,6 +123,8 @@ export default function Reminders({request,canManage,focusId=0,defaultOutletId})
    if(queued.length){const u=await uploadQueued(saved.id);if(u.last)saved=u.last;if(u.failed.length){setFormError('Saved, but: '+u.failed.join(' · '));setForm({...form,id:saved.id,version:saved.version,request_id:newRequestId(),files:saved.files});clearQueue();await load();return;}}
    clearQueue();setForm(null);setOpen(saved.id);await load();}
   catch(err){setFormError(err.message||'The reminder could not be saved.');if(err.status)setForm(f=>f&&({...f,request_id:newRequestId()}));}finally{setBusy(false);}};
+ // Permanent delete: the reminder and all its photos/PDFs. Asks first, with the file count.
+ const remove=i=>{const n=(i.files||[]).length;if(window.confirm('Delete "'+i.title+'"'+(n?' and its '+n+' attached file'+(n===1?'':'s'):'')+' permanently?\n\nThis cannot be undone.'))act('delete',i);};
  const act=async(action,i)=>{if(busy)return;setBusy(true);setError('');try{await request(action,{id:i.id,version:i.version,request_id:newRequestId()},true);setForm(null);await load();}catch(e){setError(e.message);}finally{setBusy(false);}};
  const removeFile=async f=>{if(!window.confirm('Remove '+f.name+'?'))return;try{const r=await request('delete-file',{file_id:f.id},true);replace(r.reminder);if(form?.id===r.reminder.id)setForm(x=>({...x,version:r.reminder.version,files:r.reminder.files}));}catch(e){setFormError(e.message);}};
  const saveRenew=async e=>{e.preventDefault();if(busy)return;setBusy(true);setFormError('');
@@ -165,6 +167,7 @@ export default function Reminders({request,canManage,focusId=0,defaultOutletId})
      {i.files.length>0&&<button type="button" onClick={()=>setViewer({files:i.files,start:0})}>View files</button>}
      {canManage&&!archived&&<button type="button" onClick={()=>startEdit(i)}>Edit</button>}
      {canManage&&!archived&&<button type="button" className="wa-primary" onClick={()=>{clearQueue();setFormError('');setRenew({item:i,expiry_date:'',reference_no:i.reference_no,request_id:newRequestId()});}}>Renew</button>}
+     {canManage&&archived&&<button type="button" className="rm-delete-btn rm-delete-red" disabled={busy} onClick={()=>remove(i)}>Delete</button>}
      {canManage&&archived&&<button type="button" className="wa-primary" disabled={busy} onClick={()=>act('restore',i)}>Restore</button>}
     </div>}
    </li>})}</ul>}
@@ -184,7 +187,7 @@ export default function Reminders({request,canManage,focusId=0,defaultOutletId})
     <FilePicker queued={queued} setQueued={setQueued} existing={form.files} limits={limits} onRemoveExisting={form.id?removeFile:null} onOpenExisting={n=>setViewer({files:form.files,start:n})}/>
    </div>
    {formError&&<p className="rm-error" role="alert">{formError}</p>}
-   <div className="group-editor-actions">{form.id&&<button type="button" className="secondary rm-archive" disabled={busy} onClick={()=>{if(window.confirm('Archive this reminder? It stops sending notifications.'))act('archive',form);}}>Archive</button>}<button type="button" className="secondary" onClick={()=>setForm(null)}>Cancel</button><button type="submit" disabled={busy}>{busy?'Saving…':'✓ Save reminder'}</button></div>
+   <div className="group-editor-actions">{form.id&&<button type="button" className="secondary rm-archive" disabled={busy} onClick={()=>{if(window.confirm('Archive this reminder? It stops sending notifications.'))act('archive',form);}}>Archive</button>}{form.id&&<button type="button" className="secondary rm-delete rm-delete-red" disabled={busy} onClick={()=>remove(form)}>Delete</button>}<button type="button" className="secondary" onClick={()=>setForm(null)}>Cancel</button><button type="submit" disabled={busy}>{busy?'Saving…':'✓ Save reminder'}</button></div>
   </form></div>}
 
   {renew&&<div className="modal-backdrop" onMouseDown={()=>!busy&&setRenew(null)}><form className="modal group-editor-modal rm-modal" onSubmit={saveRenew} onMouseDown={e=>e.stopPropagation()}>

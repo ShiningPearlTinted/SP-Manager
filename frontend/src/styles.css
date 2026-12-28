@@ -7477,7 +7477,9 @@ button.pwa-install-button{display:inline-flex;align-items:center;justify-content
 .rm-error{display:block;margin:8px 0 0;color:#b51f35;font-size:12px}
 .rm-modal{max-height:calc(100dvh - 32px);overflow-y:auto}
 .rm-modal .group-editor-actions{position:sticky;bottom:0}
-.rm-modal .group-editor-actions .rm-archive{margin-right:auto;color:#b51f35}
+.rm-modal .group-editor-actions .rm-delete{margin-right:auto}
+.app .rm-page :is(.rm-delete,.rm-delete-btn).rm-delete-red{color:#b51f35!important;border-color:#f1c4cb!important;background:#fff!important}
+.app .rm-page :is(.rm-delete,.rm-delete-btn).rm-delete-red:hover{background:#fff1f3!important}
 @media(max-width:560px){.rm-modal .group-editor-grid{grid-template-columns:1fr}}
 .rm-modal{width:min(640px,calc(100vw - 32px))}
 .rm-modal .rm-wide{grid-column:1/-1}
