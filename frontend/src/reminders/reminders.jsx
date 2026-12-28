@@ -76,6 +76,20 @@ function Viewer({files,start,loadFile,onClose}){
  </div>;
 }
 
+// In-app confirmation with Cancel / action, styled with the existing SP-Manager message box classes.
+function ConfirmBox({ask,onClose}){
+ const cancelRef=useRef(null);
+ useEffect(()=>{cancelRef.current?.focus();const key=e=>{if(e.key==='Escape'){e.stopPropagation();onClose();}};window.addEventListener('keydown',key,true);return()=>window.removeEventListener('keydown',key,true);},[]);
+ return <div className="sp-messagebox-backdrop rm-confirm" role="alertdialog" aria-modal="true" aria-labelledby="rm-confirm-title" aria-describedby="rm-confirm-text" onMouseDown={onClose}>
+  <div className="sp-messagebox" onMouseDown={e=>e.stopPropagation()}>
+   <div className={'sp-messagebox-icon '+(ask.danger?'error':'warning')} aria-hidden="true">!</div>
+   <div className="sp-messagebox-content"><div className="sp-messagebox-kicker">SP-MANAGER</div><h2 id="rm-confirm-title">{ask.title}</h2><p id="rm-confirm-text">{ask.message}</p></div>
+   <button type="button" className="sp-messagebox-close" aria-label="Close" onClick={onClose}>×</button>
+   <div className="sp-messagebox-actions rm-confirm-actions"><button ref={cancelRef} type="button" className="rm-confirm-cancel" onClick={onClose}>Cancel</button><button type="button" className={'sp-messagebox-ok'+(ask.danger?' rm-confirm-danger':'')} onClick={()=>{onClose();ask.onOk();}}>{ask.okLabel}</button></div>
+  </div>
+ </div>;
+}
+
 function DaysPicker({value,onChange}){
  return <div className="rm-pills" role="group" aria-label="Remind before">{DAY_OPTIONS.map(d=>{const on=value.includes(d);return <button type="button" key={d} className={on?'on':''} aria-pressed={on} aria-label={d+(d===1?' day':' days')+' before'} onClick={()=>onChange(on?value.filter(x=>x!==d):[...value,d].sort((a,b)=>b-a))}>{d}</button>;})}</div>;
 }
@@ -102,7 +116,7 @@ function FilePicker({queued,setQueued,existing,limits,onRemoveExisting,onOpenExi
 
 export default function Reminders({request,canManage,focusId=0,defaultOutletId}){
  const [data,setData]=useState(null),[error,setError]=useState(''),[filter,setFilter]=useState('All'),[q,setQ]=useState(''),[open,setOpen]=useState(focusId||null),[archived,setArchived]=useState(false);
- const [form,setForm]=useState(null),[renew,setRenew]=useState(null),[viewer,setViewer]=useState(null),[busy,setBusy]=useState(false),[formError,setFormError]=useState(''),[queued,setQueued]=useState([]);
+ const [ask,setAsk]=useState(null),[form,setForm]=useState(null),[renew,setRenew]=useState(null),[viewer,setViewer]=useState(null),[busy,setBusy]=useState(false),[formError,setFormError]=useState(''),[queued,setQueued]=useState([]);
  const seq=useRef(0);
  const load=useCallback(async()=>{const id=++seq.current;setError('');try{const r=await request('list',archived?{archived:'1'}:{});if(id===seq.current)setData(r);}catch(e){if(id===seq.current)setError(e.message||'Reminders could not be loaded.');}},[request,archived]);
  useEffect(()=>{load();},[load]);
@@ -124,9 +138,9 @@ export default function Reminders({request,canManage,focusId=0,defaultOutletId})
    clearQueue();setForm(null);setOpen(saved.id);await load();}
   catch(err){setFormError(err.message||'The reminder could not be saved.');if(err.status)setForm(f=>f&&({...f,request_id:newRequestId()}));}finally{setBusy(false);}};
  // Permanent delete: the reminder and all its photos/PDFs. Asks first, with the file count.
- const remove=i=>{const n=(i.files||[]).length;if(window.confirm('Delete "'+i.title+'"'+(n?' and its '+n+' attached file'+(n===1?'':'s'):'')+' permanently?\n\nThis cannot be undone.'))act('delete',i);};
+ const remove=i=>{const n=(i.files||[]).length;setAsk({title:'Delete reminder?',message:'"'+i.title+'"'+(n?' and its '+n+' attached file'+(n===1?'':'s'):'')+' will be deleted permanently.\nThis cannot be undone.',okLabel:'Delete',danger:true,onOk:()=>act('delete',i)});};
  const act=async(action,i)=>{if(busy)return;setBusy(true);setError('');try{await request(action,{id:i.id,version:i.version,request_id:newRequestId()},true);setForm(null);await load();}catch(e){setError(e.message);}finally{setBusy(false);}};
- const removeFile=async f=>{if(!window.confirm('Remove '+f.name+'?'))return;try{const r=await request('delete-file',{file_id:f.id},true);replace(r.reminder);if(form?.id===r.reminder.id)setForm(x=>({...x,version:r.reminder.version,files:r.reminder.files}));}catch(e){setFormError(e.message);}};
+ const removeFile=f=>setAsk({title:'Remove file?',message:f.name+' will be removed from this reminder.',okLabel:'Remove',danger:true,onOk:async()=>{try{const r=await request('delete-file',{file_id:f.id},true);replace(r.reminder);if(form?.id===r.reminder.id)setForm(x=>({...x,version:r.reminder.version,files:r.reminder.files}));}catch(e){setFormError(e.message);}}});
  const saveRenew=async e=>{e.preventDefault();if(busy)return;setBusy(true);setFormError('');
   try{const r=await request('renew',{id:renew.item.id,version:renew.item.version,expiry_date:renew.expiry_date,reference_no:renew.reference_no,request_id:renew.request_id},true);
    if(queued.length){const u=await uploadQueued(r.reminder.id);if(u.failed.length)setError('Renewed, but: '+u.failed.join(' · '));}
@@ -187,7 +201,7 @@ export default function Reminders({request,canManage,focusId=0,defaultOutletId})
     <FilePicker queued={queued} setQueued={setQueued} existing={form.files} limits={limits} onRemoveExisting={form.id?removeFile:null} onOpenExisting={n=>setViewer({files:form.files,start:n})}/>
    </div>
    {formError&&<p className="rm-error" role="alert">{formError}</p>}
-   <div className="group-editor-actions">{form.id&&<button type="button" className="secondary rm-archive" disabled={busy} onClick={()=>{if(window.confirm('Archive this reminder? It stops sending notifications.'))act('archive',form);}}>Archive</button>}{form.id&&<button type="button" className="secondary rm-delete rm-delete-red" disabled={busy} onClick={()=>remove(form)}>Delete</button>}<button type="button" className="secondary" onClick={()=>setForm(null)}>Cancel</button><button type="submit" disabled={busy}>{busy?'Saving…':'✓ Save reminder'}</button></div>
+   <div className="group-editor-actions">{form.id&&<button type="button" className="secondary rm-archive" disabled={busy} onClick={()=>setAsk({title:'Archive reminder?',message:'"'+form.title+'" stops sending notifications. You can restore it from Show archived.',okLabel:'Archive',onOk:()=>act('archive',form)})}>Archive</button>}{form.id&&<button type="button" className="secondary rm-delete rm-delete-red" disabled={busy} onClick={()=>remove(form)}>Delete</button>}<button type="button" className="secondary" onClick={()=>setForm(null)}>Cancel</button><button type="submit" disabled={busy}>{busy?'Saving…':'✓ Save reminder'}</button></div>
   </form></div>}
 
   {renew&&<div className="modal-backdrop" onMouseDown={()=>!busy&&setRenew(null)}><form className="modal group-editor-modal rm-modal" onSubmit={saveRenew} onMouseDown={e=>e.stopPropagation()}>
@@ -202,6 +216,7 @@ export default function Reminders({request,canManage,focusId=0,defaultOutletId})
    <div className="group-editor-actions"><button type="button" className="secondary" onClick={()=>setRenew(null)}>Cancel</button><button type="submit" disabled={busy}>{busy?'Saving…':'✓ Renew'}</button></div>
   </form></div>}
 
+  {ask&&<ConfirmBox ask={ask} onClose={()=>setAsk(null)}/>}
   {viewer&&<Viewer files={viewer.files} start={viewer.start} loadFile={request.file} onClose={()=>setViewer(null)}/>}
  </section>;
 }

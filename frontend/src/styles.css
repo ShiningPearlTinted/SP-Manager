@@ -7505,3 +7505,10 @@ button.pwa-install-button{display:inline-flex;align-items:center;justify-content
 .rm-viewer-strip{display:flex;gap:8px;padding:10px 14px;padding-bottom:max(10px,env(safe-area-inset-bottom));overflow-x:auto;background:#11161c;border-top:1px solid #2a313a}
 @media(max-width:700px){.rm-viewer-tools span{display:none}.rm-viewer-prev,.rm-viewer-next{display:none}}
 .app .rm-page .rm-file .rm-file-remove.rm-file-remove.rm-file-remove{width:22px!important;height:22px!important;min-width:0!important;min-height:0!important;padding:0!important;border-radius:50%!important;font-size:14px!important;line-height:1!important;display:grid;place-items:center;box-shadow:0 1px 3px #0002}
+.sp-messagebox-backdrop.rm-confirm{z-index:100001!important}
+.rm-confirm .rm-confirm-actions{gap:8px}
+.app .rm-confirm .rm-confirm-actions .rm-confirm-cancel{min-width:88px;height:38px;padding:0 18px;border:1px solid #d5dee7;border-radius:9px;background:#fff;color:#475467;font-size:12px;font-weight:700;cursor:pointer}
+.app .rm-confirm .rm-confirm-actions .rm-confirm-cancel:hover{background:#f4f8fb}
+.app .rm-confirm .rm-confirm-actions .sp-messagebox-ok.rm-confirm-danger{background:#c8102e;box-shadow:0 5px 15px rgba(200,16,46,.22)}
+.app .rm-confirm .rm-confirm-actions .sp-messagebox-ok.rm-confirm-danger:hover{background:#a50d26}
+@media(max-width:700px){.app .rm-confirm .sp-messagebox-actions.rm-confirm-actions{display:flex!important;flex-direction:row!important;flex-wrap:nowrap!important;gap:10px}.app .rm-confirm .rm-confirm-actions>button{flex:1 1 0!important;width:auto!important;min-width:0!important;margin:0!important}}
