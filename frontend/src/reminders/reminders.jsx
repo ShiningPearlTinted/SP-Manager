@@ -127,7 +127,7 @@ export default function Reminders({request,canManage,focusId=0,defaultOutletId})
  useEffect(()=>{if(focusId&&data){const el=document.getElementById('rm-'+focusId);el?.scrollIntoView({block:'center'});}},[focusId,data]);
  const items=data?.reminders||[];
  const limits=data?.limits||{files:10,bytes:15*1048576};
- const categories=data?.categories||['Licence','Document','Insurance','Vehicle','Permit','Other'];
+ const categories=data?.categories||['Licence','Document','Insurance','Vehicle','Permit','Agreement','Other'];
  const outlets=data?.outlets||[];
  const sum=useMemo(()=>({ACTIVE:items.filter(i=>i.status==='ACTIVE').length,EXPIRING:items.filter(i=>i.status==='EXPIRING').length,EXPIRED:items.filter(i=>i.status==='EXPIRED').length}),[items]);
  const shown=items.filter(i=>(filter==='All'||i.category===filter)&&(!q.trim()||[i.title,i.reference_no,i.outlet_code,i.outlet_name,i.notes].join(' ').toLowerCase().includes(q.trim().toLowerCase())));
