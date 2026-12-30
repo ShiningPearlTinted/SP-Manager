@@ -7519,3 +7519,13 @@ button.pwa-install-button{display:inline-flex;align-items:center;justify-content
 .rm-doc.rm-doc-lg:before{left:10px;right:10px;top:14px;height:6px;box-shadow:0 14px #d8cfb6,0 26px #d8cfb6,0 38px #d8cfb6}
 .rm-pdf-open{margin-top:8px;display:inline-flex;align-items:center;justify-content:center;min-width:200px;height:48px;padding:0 24px;border-radius:12px;background:#159bd4;color:#fff!important;font-size:15px;font-weight:700;text-decoration:none}
 .rm-pdf-open:active{background:#0e88bd}
+/* iPhone home-screen app: keep the POS top bar below the status bar / notch. Inset is 0 elsewhere, so nothing changes there. */
+@media (max-width:700px){
+  body .ar-pos-shell .ar-topbar.ar-topbar{padding-top:max(3px,env(safe-area-inset-top))!important;flex-basis:calc(51px + max(3px,env(safe-area-inset-top)))!important;height:calc(51px + max(3px,env(safe-area-inset-top)))!important;min-height:calc(51px + max(3px,env(safe-area-inset-top)))!important;max-height:calc(51px + max(3px,env(safe-area-inset-top)))!important}
+  body .ar-pos-shell .ar-main.ar-main{height:calc(100dvh - 51px - max(3px,env(safe-area-inset-top)))!important}
+  body .ar-pos-shell .ar-topbar > .ar-menu-btn.ar-menu-btn{top:calc(max(3px,env(safe-area-inset-top)) - 3px)!important}
+  body .ar-pos-notification-slot.ar-pos-notification-slot{top:calc(max(3px,env(safe-area-inset-top)) + 1px)!important}
+  body .ar-pos-shell .ar-menu-panel.ar-menu-panel{padding-top:max(6px,env(safe-area-inset-top))!important;padding-bottom:env(safe-area-inset-bottom)!important;overflow-y:auto!important;-webkit-overflow-scrolling:touch}
+  body .ar-pos-shell .ar-bottom-actions.ar-bottom-actions{height:calc(42px + max(3px,env(safe-area-inset-bottom)))!important;min-height:calc(42px + max(3px,env(safe-area-inset-bottom)))!important;max-height:calc(42px + max(3px,env(safe-area-inset-bottom)))!important;flex-basis:calc(42px + max(3px,env(safe-area-inset-bottom)))!important}
+  body .ar-pos-shell .ar-order-panel.ar-order-panel{grid-template-rows:38px 43px minmax(42px,1fr) auto calc(42px + max(3px,env(safe-area-inset-bottom)))!important}
+}
